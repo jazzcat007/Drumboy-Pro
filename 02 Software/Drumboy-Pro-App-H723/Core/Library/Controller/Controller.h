@@ -9,6 +9,7 @@
 #include "panel/Panel.h"
 #include "ui/TabStrip.h"
 #include "MenuPages.h"
+#include "MelodicPerformance.h"
 #include "fatfs.h"
 #include "main.h"
 #include "sdmmc.h"
@@ -138,6 +139,7 @@ class Controller {
     uint8_t activeEncoderBank;                                          // Current mapping for rotary encoders
     uint8_t activeSongBank;                                             // Currently playing pattern bank
     uint8_t targetSongBank;                                             // Bank queued for next transition
+    melodic::Config melodicPerformance;                                // Runtime-only Note mode; project format is unchanged
 
     bool bankShiftFlag;                                                 // Indicates bank switch is pending
     bool bankActionFlag;                                                // Trigger for bank transition logic
@@ -1073,6 +1075,12 @@ class Controller {
     /* Layer Functions ------------------------------------------- */
 
     void layer_playBeat(uint8_t layerNum_, float fillVolMultiplier_, const Beat* beat_ = nullptr, uint16_t beatTicks_ = 0);
+    void melodic_toggle();
+    void melodic_stepControl(uint8_t control_, int8_t direction_);
+    void melodic_triggerPad(uint8_t pad_);
+    void melodic_triggerMidi(uint8_t midiNote_);
+    void melodic_trigger(uint8_t layerNum_, const melodic::Note& note_);
+    void melodic_record(uint8_t layerNum_, const melodic::Note& note_, uint16_t interval_);
 
     /* Layer Inst Functions -------------------------------------- */
 

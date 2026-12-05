@@ -208,11 +208,15 @@ class InstMenu : public PageMenu {
    LEVEL · NOTE (ADD: GATE) / S-GRID (ADD: SLIDE / ACCENT) · A-TYPE · A-RATE · A-CHORD (ADD: RANGE)
    (S = SONG, F = FILL, A = ARPEGGIO). */
 
-enum SongParamId : uint8_t { SG_VALUE = 0, SG_TYPE, SG_A, SG_B, SG_C, SG_D, SG_COUNT };  // SG_VALUE: LEVEL; A-D: fill / NOTE + arpeggio
+enum SongParamId : uint8_t {
+    SG_VALUE = 0, SG_TYPE, SG_A, SG_B, SG_C, SG_D, SG_COUNT,
+    SG_ROOT = SG_COUNT, SG_SCALE, SG_OCTAVE, SG_PAGE
+};
 
 class SongMenu : public PageMenu {
    public:
     explicit SongMenu(Controller& controller);
+    const ui::Page& page() const override;
     const ui::ParamDef& def(uint8_t id) const override;
     int16_t get(uint8_t id) const override;
     void set(uint8_t id, int16_t value) override;                           // values change through the SONG encoder code
@@ -223,6 +227,7 @@ class SongMenu : public PageMenu {
     bool alt(uint8_t id, char label[11], uint16_t& color) const override;
 
    private:
+    ui::Page notePage_;
     mutable ui::ParamDef def_;
     uint8_t layer() const;
     bool melodic() const;

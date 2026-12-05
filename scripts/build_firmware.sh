@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+app="$repo/02 Software/Drumboy-Pro-App-H723"
+build="$repo/build/firmware"
+
+# A complete Arm GNU distribution can be unpacked here without an administrator install.
+# Prefer it when present; otherwise use a complete arm-none-eabi toolchain from PATH.
+if [ -x "$repo/build/toolchain-pkg/Payload/bin/arm-none-eabi-gcc" ]; then
+  PATH="$repo/build/toolchain-pkg/Payload/bin:$PATH"
+  export PATH
+fi
+
+cmake --fresh -S "$app" -B "$build" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$repo/cmake/arm-none-eabi.cmake" \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build "$build"
+
+mkdir -p "$repo/build/package"
+cp "$build/Drumboy-Pro-App-H723.bin" "$repo/build/package/Drumboy-Pro-App-H723.bin"
+c++ -std=c++17 -O2 "$repo/02 Software/Firmware/Drumboy-Pro-Firmware-Builder.cpp" \
+  -o "$repo/build/package/firmware-builder"
+(cd "$repo/build/package" && ./firmware-builder)
+python3 "$repo/scripts/verify_firmware.py" \
+  "$repo/build/package/Drumboy_Pro_Fw_01_12.bin" \
+  --application "$repo/build/package/Drumboy-Pro-App-H723.bin"
+
+cmake -S "$repo/tests" -B "$repo/build/host-tests" -G Ninja
+cmake --build "$repo/build/host-tests"
+ctest --test-dir "$repo/build/host-tests" --output-on-failure

@@ -25,7 +25,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 const uint8_t kVersionMajor                         = 0x01;
-const uint8_t kVersionMinor                         = 10;     // "V1.10"
+const uint8_t kVersionMinor                         = 12;     // "V1.12"
 
 ////////////////////////////////////////////////////////////////////////////////
 /* DSP step 1: layer playback from SDRAM -------------------------------------*/
@@ -2539,6 +2539,9 @@ struct Midi {
     uint8_t rxDataCount                             = 0;    // data bytes received for the current message
     uint8_t rxDataKey                               = 0;    // first data byte (note number)
     volatile uint16_t rxNoteOnPending               = 0;    // one bit per layer (key % 12), set in the UART interrupt
+    volatile bool rxMelodicPending                  = false; // monophonic Note-mode event, consumed by the main loop
+    volatile uint8_t rxMelodicNote                  = 60;
+    volatile uint8_t rxMelodicVelocity              = 0;
 
     uint8_t rxNoteOnReadStage                       = 0;
     uint8_t rxNoteOnWriteFlag                       = 0;
@@ -2552,6 +2555,8 @@ struct Midi {
 
     bool txTriggerNoteOn[10]                        = {false};
     bool txTriggerNoteOff[10]                       = {false};
+    uint8_t txPitch[10]                             = {0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D};
+    bool txPitchOverride[10]                        = {false};
 
     const uint8_t txData[10]                        = {0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D};
 

@@ -768,21 +768,25 @@ void Controller::update() {
         // (a second On without an Off left notes hanging on polyphonic receivers); an Off + On of one pass is the old
         // note ending and the new one starting (it was sent On, Off: the new note was cut).
         static bool midiNoteOpen[kLayerLibrarySize] = {};
+        static uint8_t midiOpenPitch[kLayerLibrarySize] = {};
         for (uint8_t i = 0; i < kLayerLibrarySize; i++) {
             const uint32_t primaskMidi = __get_PRIMASK();
             __disable_irq();
             const bool on = io.midi.txTriggerNoteOn[i];
             const bool off = io.midi.txTriggerNoteOff[i];
+            const bool pitchOverride = io.midi.txPitchOverride[i];
             io.midi.txTriggerNoteOn[i] = false;
             io.midi.txTriggerNoteOff[i] = false;
+            if (on) io.midi.txPitchOverride[i] = false;
             __set_PRIMASK(primaskMidi);
             if (!on && !off) continue;
             if (!io.midi.txNotes) {
                 midiNoteOpen[i] = false;
                 continue;
             }
-            const uint8_t noteOn[3] = {(uint8_t)(0x90 + io.midi.txChannel), io.midi.txData[i], 0x64};
-            const uint8_t noteOff[3] = {(uint8_t)(0x80 + io.midi.txChannel), io.midi.txData[i], 0x64};
+            const uint8_t pitch = pitchOverride ? io.midi.txPitch[i] : io.midi.txData[i];
+            const uint8_t noteOn[3] = {(uint8_t)(0x90 + io.midi.txChannel), pitch, 0x64};
+            const uint8_t noteOff[3] = {(uint8_t)(0x80 + io.midi.txChannel), midiOpenPitch[i], 0x64};
             // a full TX ring keeps whatever was not sent for the next pass
             bool keepOn = false, keepOff = false;
             const bool wasOpen = midiNoteOpen[i];
@@ -792,6 +796,7 @@ void Controller::update() {
                 }
                 if (!midiNoteOpen[i] && enqueueMidiTx(noteOn, 3)) {
                     midiNoteOpen[i] = true;
+                    midiOpenPitch[i] = pitch;
                     if (off && !wasOpen) {                         // a note shorter than one pass: On, then Off
                         if (enqueueMidiTx(noteOff, 3)) midiNoteOpen[i] = false;
                         else keepOff = true;
@@ -836,6 +841,14 @@ void Controller::update() {
 
         // 13. INBOUND MIDI PROCESSING
         // Translate incoming MIDI events to playback and recording actions.
+        if (io.midi.rxMelodicPending) {
+            const uint32_t primaskMelodic = __get_PRIMASK();
+            __disable_irq();
+            const uint8_t note = io.midi.rxMelodicNote;
+            io.midi.rxMelodicPending = false;
+            __set_PRIMASK(primaskMelodic);
+            if (melodicPerformance.active) melodic_triggerMidi(note);
+        }
         if (io.midi.rxNoteOnPending) {
             // Take and clear the pending notes atomically (the UART interrupt sets bits).
             uint32_t primaskNotes = __get_PRIMASK();
@@ -1671,7 +1684,13 @@ void Controller::receiveMidiCommand() {
             io.midi.rxNoteOnVelocity = rxData;
             // One pending bit per layer, so notes that arrive together (kick + hat) are all kept
             // until the main loop reads them.
-            io.midi.rxNoteOnPending |= (uint16_t)(1U << (io.midi.rxDataKey % 12));
+            if (melodicPerformance.active && (menu == LAYER_SONG_MENU)) {
+                io.midi.rxMelodicNote = io.midi.rxDataKey;
+                io.midi.rxMelodicVelocity = rxData;
+                io.midi.rxMelodicPending = true;
+            } else {
+                io.midi.rxNoteOnPending |= (uint16_t)(1U << (io.midi.rxDataKey % 12));
+            }
         } else {
             io.midi.rxNoteOffKey = io.midi.rxDataKey;
             io.midi.rxNoteOffVelocity = rxData;
@@ -2069,7 +2088,10 @@ void Controller::keyboard_action() {
                         } else if ((keyboard.layerInstKeyPress) && (!alertFlag)) {
                             layerInst_select(layerNum);
                         } else if ((keyboard.layerSongKeyPress) && (!alertFlag)) {
-                            layerSong_select(layerNum, activeSongBank);
+                            if ((menu == LAYER_SONG_MENU) && (selectedLayerNum == layerNum))
+                                melodic_toggle();
+                            else
+                                layerSong_select(layerNum, activeSongBank);
                         } else if ((keyboard.bankKeyPress) && (!alertFlag)) {
                             uint8_t selectedSongBank = layerNum / 2;
                             (playActive) ? layerSong_triggerBank(selectedSongBank) : layerSong_selectBank(selectedSongBank);
@@ -2082,6 +2104,8 @@ void Controller::keyboard_action() {
                             ledLayerPlayMode = false;
                             ledLayerSelectFlag = true;
                             ledLayerSelectData = 0x03 << (selectedEncoderBank * 2);
+                        } else if (melodicPerformance.active && (menu == LAYER_SONG_MENU) && (selectedLayerNum >= 0)) {
+                            melodic_triggerPad(layerNum);
                         } else {
                             if (layerAudible(layerNum) && layerPlayable(layerNum)) layer_playBeat(layerNum, 1.0f);
                             if (recordActive) {
@@ -3217,6 +3241,12 @@ void Controller::encoder_action() {
                         // Use menu-bound function mapping.
 
                     case ENC_MODE_LOCAL: {
+                        if (melodicPerformance.active && menu == LAYER_SONG_MENU && encNum_ < 4) {
+                            if (!alertFlag && enc.actionCurrent != ENC_NONE)
+                                melodic_stepControl(encNum_, enc.actionCurrent == ENC_INC ? 1 : -1);
+                            break;
+                        }
+
                         // ADD held + encoder (either direction), value unchanged: every detent toggles (2026-11-27, user
                         // decision: ADD only, in a loop, like every other ADD value; it was ADD unmute / lock, CLEAR mute /
                         // unlock). MIXER volumes: MUTE of that output. RHYTHM MEASURE / BAR / QUANTIZE: LOCK of all three.
@@ -11110,6 +11140,12 @@ void Controller::lcd_drawLayerSongMenu(uint8_t layerNum_) {
     tabStrip.open(songMenu.page());
     beatGraphEmpty = false;
 
+    if (melodicPerformance.active) {
+        lcd.setForeColor(GRAY_50);
+        lcd.drawVLine(kMenuLineX[3], kMenuLineY[3], kMenuLineHeight);
+        return;
+    }
+
     // FILL GRAPH (tabs 3-4)
     lcd_drawLayerSong_BeatFillGraphData(layerNum_);
 
@@ -11127,6 +11163,7 @@ void Controller::lcd_drawLayerSongMenu(uint8_t layerNum_) {
 }
 
 void Controller::lcd_drawLayerSong_BeatFillGraphData(uint8_t layerNum_) {
+    if (menu == LAYER_SONG_MENU && melodicPerformance.active) return;
     if (layerSong_isMelodic(layerNum_)) {
         lcd_drawLayerSong_SynthGraph(layerNum_);
         return;
@@ -16819,6 +16856,90 @@ void Controller::layer_playBeat(uint8_t layerNum_, float fillVolMultiplier_, con
     __set_PRIMASK(primaskBeat);
 }
 
+void Controller::melodic_toggle() {
+    if ((menu != LAYER_SONG_MENU) || (selectedLayerNum < 0)) return;
+    melodicPerformance.active = !melodicPerformance.active;
+    ledLayerPlayMode = melodicPerformance.active;
+    ledLayerSelectFlag = true;
+    ledLayerSelectData = melodicPerformance.active ? 0x03FF : (uint16_t)(1U << selectedLayerNum);
+    // The Song graph and the last two top tabs occupy the same pixels.
+    lcd.setBackColor(BLACK);
+    lcd.clearRect(493, 29, 326, 61);
+    tabStrip.forgetBars(2, 3);
+    preBeatFillType = -1;
+    lcd_drawLayerSongMenu((uint8_t)selectedLayerNum);
+}
+
+void Controller::melodic_stepControl(uint8_t control_, int8_t direction_) {
+    switch (control_) {
+        case 0: melodic::stepRoot(melodicPerformance, direction_); break;
+        case 1: melodic::stepScale(melodicPerformance, direction_); break;
+        case 2: melodic::stepOctave(melodicPerformance, direction_); break;
+        case 3: melodic::stepPage(melodicPerformance, direction_); break;
+        default: return;
+    }
+}
+
+void Controller::melodic_triggerPad(uint8_t pad_) {
+    if (!melodicPerformance.active || (selectedLayerNum < 0) || (pad_ >= melodic::kPadCount)) return;
+    melodic_trigger((uint8_t)selectedLayerNum, melodic::mapPad(melodicPerformance, pad_));
+}
+
+void Controller::melodic_triggerMidi(uint8_t midiNote_) {
+    if (!melodicPerformance.active || (selectedLayerNum < 0)) return;
+    melodic_trigger((uint8_t)selectedLayerNum, melodic::mapMidi(midiNote_));
+}
+
+void Controller::melodic_trigger(uint8_t layerNum_, const melodic::Note& note_) {
+    if (layerNum_ >= kLayerLibrarySize) return;
+    Beat performanceBeat;
+    performanceBeat.reset();
+    performanceBeat.setActive(true);
+    if (layerSong_isMelodic(layerNum_))
+        performanceBeat.setNote(note_.synth);
+    else
+        performanceBeat.tune = note_.sampleTune;
+
+    // The existing audio paths provide immediate playback; the recorder below writes a separate
+    // quantized beat, avoiding audible input latency and double triggering.
+    if (layerAudible(layerNum_) && layerPlayable(layerNum_)) {
+        io.midi.txPitch[layerNum_] = note_.midi;
+        io.midi.txPitchOverride[layerNum_] = true;
+        layer_playBeat(layerNum_, 1.0f, &performanceBeat, kMeasureInterval);
+    }
+
+    if (recordActive && !metronome.precountState) {
+        melodic_record(layerNum_, note_, layerRecordInterval(layerNum_, playInterval));
+    }
+}
+
+void Controller::melodic_record(uint8_t layerNum_, const melodic::Note& note_, uint16_t interval_) {
+    const uint16_t quantizeInterval = kQuantizeInterval[rhythm.quantize];
+    uint16_t target = (uint16_t)(((interval_ / quantizeInterval) + ((interval_ % quantizeInterval) / (quantizeInterval / 2))) * quantizeInterval);
+    if (layerLooped(layerNum_) && (target >= layerLoopTicks(layerNum_))) {
+        target = 0;
+    } else if (!layerLooped(layerNum_) && playActive && (interval_ < loopEndInterval) && (target >= loopEndInterval)) {
+        target = loopStartInterval;
+    }
+    if (target >= songInterval) target = 0;
+
+    layerSong_setBeat(layerNum_, activeSongBank, interval_, 0, 0, 0, 0, true);
+    Bank& bank = layerLibrary[layerNum_].bankLibrary[activeSongBank];
+    for (int16_t i = 0; i <= bank.lastActiveBeatNum; ++i) {
+        Beat& beat = bank.beatLibrary[i];
+        if (beat.getStartInterval() != target) continue;
+        if (layerSong_isMelodic(layerNum_))
+            beat.setNote(note_.synth);
+        else
+            beat.tune = note_.sampleTune;
+        if ((menu == LAYER_SONG_MENU) && (selectedLayerNum == layerNum_)) {
+            selectedBeatNum = i;
+            lcd_drawBeat(layerNum_, activeSongBank, i, true);
+        }
+        break;
+    }
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 /* Layer Inst Functions ------------------------------------------------------*/
 ////////////////////////////////////////////////////////////////////////////////
@@ -18932,6 +19053,7 @@ bool Controller::layerSong_isMelodic(uint8_t layerNum_) {
 }
 
 void Controller::lcd_drawLayerSong_SynthGraph(uint8_t layerNum_) {
+    if (menu == LAYER_SONG_MENU && melodicPerformance.active) return;
     /// @brief Note / arpeggio graph of the selected beat (fill graph area): beat length left to right,
     /// pitch up; every note a 3 px WHITE bar as long as GATE, GRAY_35 under it to the graph bottom.
 
@@ -23644,7 +23766,15 @@ static const uint8_t kSongLayout[8] = {SG_VALUE, SG_A, ui::kFreeTab, ui::kFreeTa
 static const char* const kSongChordName[6] = {"       MAJ", "       MIN", "       OCT", "       5TH", "      SUS4", "      MIN7"};
 static const char* const kSongCurveName[kMaxFillLevel + 1] = {"      FLAT", "      STEP", "   DESCEND", "    ASCEND", "    RANDOM"};
 
-SongMenu::SongMenu(Controller& controller) : PageMenu(controller, kSongLayout) { def_ = {kHeaderBlank, "   ", 0, 0, -1, ui::PARAM_LIST}; }
+SongMenu::SongMenu(Controller& controller)
+    : PageMenu(controller, kSongLayout),
+      notePage_{{SG_ROOT, SG_SCALE, SG_OCTAVE, SG_PAGE, SG_TYPE, SG_B, SG_C, SG_D}, this} {
+    def_ = {kHeaderBlank, "   ", 0, 0, -1, ui::PARAM_LIST};
+}
+
+const ui::Page& SongMenu::page() const {
+    return c_.melodicPerformance.active ? notePage_ : page_;
+}
 
 uint8_t SongMenu::layer() const { return ((c_.selectedLayerNum >= 0) && (c_.selectedLayerNum < kLayerLibrarySize)) ? (uint8_t)c_.selectedLayerNum : 0; }
 
@@ -23686,6 +23816,10 @@ const char* SongMenu::header(uint8_t id) const {
     // words (2026-11-27, user decision)
     const bool m = melodic();
     switch (id) {
+        case SG_ROOT: return "NOTE ROOT ";
+        case SG_SCALE: return "SCALE     ";
+        case SG_OCTAVE: return "OCTAVE    ";
+        case SG_PAGE: return "PAGE      ";
         case SG_VALUE: return "LEVEL     ";
         case SG_TYPE: return "S-GRID    ";  // song grid: QUANTIZE (free on the RHYTHM grid) or STEP (steps)
         case SG_A: return m ? "NOTE      " : "TUNE      ";
@@ -23726,6 +23860,14 @@ uint16_t SongMenu::unitColor(uint8_t id, int16_t value) const {
 
 uint8_t SongMenu::format(uint8_t id, int16_t value, char text[11]) const {
     (void)value;
+    const auto& config = c_.melodicPerformance;
+    switch (id) {
+        case SG_ROOT: snprintf(text, 11, "%10s", melodic::rootName(config.root)); return 10;
+        case SG_SCALE: snprintf(text, 11, "%10s", melodic::scaleName(config.scale)); return 10;
+        case SG_OCTAVE: snprintf(text, 11, "%10d", config.octave); return 10;
+        case SG_PAGE: snprintf(text, 11, "%+10d", config.page); return 10;
+        default: break;
+    }
     // GRID: QUANTIZE (beats free on the RHYTHM QUANTIZE grid, was "FINE") or STEP (2026-11-27, user decision)
     if (id == SG_TYPE) return copyField(text, c_.layerLibrary[layer()].songMode ? "      STEP" : "  QUANTIZE");
     const Beat* b = beat();
