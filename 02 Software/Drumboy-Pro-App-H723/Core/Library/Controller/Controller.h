@@ -140,6 +140,7 @@ class Controller {
     uint8_t activeSongBank;                                             // Currently playing pattern bank
     uint8_t targetSongBank;                                             // Bank queued for next transition
     melodic::Config melodicPerformance;                                // Runtime-only Note mode; project format is unchanged
+    melodic::MidiHitQueue melodicMidiHits;
 
     bool bankShiftFlag;                                                 // Indicates bank switch is pending
     bool bankActionFlag;                                                // Trigger for bank transition logic
@@ -1074,11 +1075,13 @@ class Controller {
 
     /* Layer Functions ------------------------------------------- */
 
-    void layer_playBeat(uint8_t layerNum_, float fillVolMultiplier_, const Beat* beat_ = nullptr, uint16_t beatTicks_ = 0);
+    void layer_playBeat(uint8_t layerNum_, float fillVolMultiplier_, const Beat* beat_ = nullptr,
+                        uint16_t beatTicks_ = 0, uint8_t midiPitchPlusOne_ = 0);
+    void midi_audioNoteOn(uint8_t layerNum_, uint8_t midiPitchPlusOne_);
     void melodic_toggle();
     void melodic_stepControl(uint8_t control_, int8_t direction_);
     void melodic_triggerPad(uint8_t pad_);
-    void melodic_triggerMidi(uint8_t midiNote_);
+    void melodic_clearMidiHits();
     void melodic_trigger(uint8_t layerNum_, const melodic::Note& note_);
     void melodic_record(uint8_t layerNum_, const melodic::Note& note_, uint16_t interval_);
 
@@ -1138,7 +1141,9 @@ class Controller {
     void layerSong_menuDown(uint8_t tab_);
 
 
-    void layerSong_setBeat(uint8_t layerNum_, uint8_t bankNum_, uint16_t interval_, uint8_t fillType_, uint8_t fillPattern_, uint8_t fillTime_, uint8_t fillLevel_, bool selected_, bool quantize_ = true, uint8_t level_ = kBeatLevelMax);
+    void layerSong_setBeat(uint8_t layerNum_, uint8_t bankNum_, uint16_t interval_, uint8_t fillType_, uint8_t fillPattern_,
+                           uint8_t fillTime_, uint8_t fillLevel_, bool selected_, bool quantize_ = true,
+                           uint8_t level_ = kBeatLevelMax, const melodic::Note* pitch_ = nullptr);
     void layerSong_setSelectedBeatFill(uint8_t fillType_, uint8_t fillPattern_, uint8_t fillTime_, uint8_t fillLevel_);
     void layerSong_setSelectedBeatFillTime(uint8_t fillTime_);
     void layerSong_applyFillSpan(uint8_t layerNum_);                    // STEP: fills span one step (SONG MODE change)
@@ -1196,7 +1201,8 @@ class Controller {
     float lfo_wave(uint8_t lfoNum_, bool hold_);
     float lfo_scale(uint8_t lfoAssign_);                                        // module LFO: factor 1 - DEPTH x (1 - wave), 1 when none (the value moves between (1 - DEPTH) x value and value)                                // wave 0..1 at the LFO position (SHAPE, INVERT); hold_: RANDOM as 8 steps per cycle
     bool lfoLive(uint8_t lfoAssign_) const { return (lfoAssign_ > 0) && (lfoAssign_ <= kLfoLibrarySize) && lfoLibrary[lfoAssign_ - 1].active; }
-    void synth_trigger(uint8_t layerNum_, float fillVolMultiplier_, const Beat* beat_, uint16_t beatTicks_);
+    void synth_trigger(uint8_t layerNum_, float fillVolMultiplier_, const Beat* beat_, uint16_t beatTicks_,
+                       uint8_t midiPitchPlusOne_);
     bool layerIsSynth(uint8_t layerNum_) const { return (layerNum_ < kLayerLibrarySize) && (layerLibrary[layerNum_].source == LAYER_SYNTH); }
     bool layerPlayable(uint8_t layerNum_) const { return layerIsSynth(layerNum_) || layerLibrary[layerNum_].samplePlay; }
 

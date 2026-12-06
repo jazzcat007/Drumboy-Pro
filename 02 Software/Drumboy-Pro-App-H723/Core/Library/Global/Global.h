@@ -24,8 +24,8 @@
 /* Application Version -------------------------------------------------------*/
 ////////////////////////////////////////////////////////////////////////////////
 
-const uint8_t kVersionMajor                         = 0x01;
-const uint8_t kVersionMinor                         = 12;     // "V1.12"
+// Shown by the application. The SD update header carries its separate numeric version.
+constexpr char kMelodicVersionText[]                = "MELODIC R3 / BASE V1.10";
 
 ////////////////////////////////////////////////////////////////////////////////
 /* DSP step 1: layer playback from SDRAM -------------------------------------*/
@@ -2539,9 +2539,6 @@ struct Midi {
     uint8_t rxDataCount                             = 0;    // data bytes received for the current message
     uint8_t rxDataKey                               = 0;    // first data byte (note number)
     volatile uint16_t rxNoteOnPending               = 0;    // one bit per layer (key % 12), set in the UART interrupt
-    volatile bool rxMelodicPending                  = false; // monophonic Note-mode event, consumed by the main loop
-    volatile uint8_t rxMelodicNote                  = 60;
-    volatile uint8_t rxMelodicVelocity              = 0;
 
     uint8_t rxNoteOnReadStage                       = 0;
     uint8_t rxNoteOnWriteFlag                       = 0;
@@ -2555,8 +2552,7 @@ struct Midi {
 
     bool txTriggerNoteOn[10]                        = {false};
     bool txTriggerNoteOff[10]                       = {false};
-    uint8_t txPitch[10]                             = {0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D};
-    bool txPitchOverride[10]                        = {false};
+    uint8_t txPitchPlusOne[10]                       = {};   // zero selects the stock layer trigger note
 
     const uint8_t txData[10]                        = {0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D};
 
@@ -8049,6 +8045,7 @@ const float kSynthLevelCoef                         = 0.70f;    // synth voice l
 // audio interrupt (ControllerAudio.cpp). All values are plain numbers, read once per note.
 struct SynthNote {
     uint8_t engine;                                 // 0 .. 9, kSynthEngineLibrary order
+    uint8_t midiPitchPlusOne;                       // zero selects the stock layer trigger note
     float p[4];                                     // A-D as the panel: PCT 0..1, BIPCT -0.5..0.5, WAVE index, RATIO value, CENT value
     float level;                                    // linear: fill / beat level x master x ACCENT (LEVEL itself is applied live)
     float attackMs;
@@ -9415,6 +9412,7 @@ struct LfoPlayData {
 
 struct BeatPlayData {
     bool active;
+    uint8_t midiPitchPlusOne;                       // zero selects the stock layer trigger note
     uint32_t ramAddress;
 
     float volumeMultiplier;

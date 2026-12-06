@@ -23,7 +23,7 @@ c++ -std=c++17 -O2 "$repo/02 Software/Firmware/Drumboy-Pro-Firmware-Builder.cpp"
   -o "$repo/build/package/firmware-builder"
 (cd "$repo/build/package" && ./firmware-builder)
 python3 "$repo/scripts/verify_firmware.py" \
-  "$repo/build/package/Drumboy_Pro_Fw_01_12.bin" \
+  "$repo/build/package/Drumboy_Pro_Fw_01_14.bin" \
   --application "$repo/build/package/Drumboy-Pro-App-H723.bin"
 
 cmake -S "$repo/tests" -B "$repo/build/host-tests" -G Ninja
