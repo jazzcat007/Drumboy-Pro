@@ -14,7 +14,9 @@ This branch adds a monophonic, pitch-aware Note mode to the V1.10 application wi
    - Encoder 4: ten-key page, -4 through +4.
 5. Hold the lower-right `S` and tap the selected layer again to leave Note mode.
 
-The expanded menu uses the [original OXI One manual's 31 preset names](https://oxiinstruments.com/support) as its reference. The Drumboy uses fixed semitone layouts. Names with multiple conventions use these versions: melodic minor ascending, diminished whole–half, Hungarian 1 minor, Hungarian 2 major, Japan 1 In, and Japan 2 Hirajoshi. Romanian and Ukrainian Dorian share the same intervals in this build. The SCALE knob changes the pad layout for new notes.
+The OXI One inspired our choice of 31 scale presets. The note layouts are implemented in the Drumboy firmware. [OXI One manual and support](https://oxiinstruments.com/support)
+
+For names with multiple conventions, this build uses ascending melodic minor, whole–half diminished, Hungarian minor for Hungarian 1, Hungarian major for Hungarian 2, In for Japan 1, and Hirajoshi for Japan 2. Romanian and Ukrainian Dorian share the same intervals in this build. The SCALE knob changes the pad layout for new notes.
 
 Outside Note mode, pad triggering, layer selection, sequencer editing, and incoming MIDI retain their stock behavior.
 
