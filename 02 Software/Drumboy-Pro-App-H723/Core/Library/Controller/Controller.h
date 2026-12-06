@@ -1116,7 +1116,7 @@ class Controller {
     void melodic_clearMonitored();
     void melodic_refreshPadLeds();
     melodic::Note melodic_padNote(uint8_t pad, uint16_t guide);
-    void harmony_followPolicy(int8_t direction);
+    void harmony_stepControl(uint8_t control, int8_t direction);
 
     /* Layer Inst Functions -------------------------------------- */
 

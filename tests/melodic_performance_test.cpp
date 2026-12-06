@@ -1,5 +1,7 @@
 #include "MelodicPerformance.h"
 
+#include <initializer_list>
+
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -298,6 +300,69 @@ static void testFollowPlayback() {
     assert(followNote(30, cMajor, octave, FollowPolicy::Nearest) == 24);
 }
 
+static void testHarmonyToneSetsAndDirection() {
+    using namespace melodic;
+    constexpr int8_t major[] = {0, 4, 7, -1};
+    constexpr int8_t octaves[] = {0, 12, -1, -1};
+    constexpr uint16_t cMajor = 1 | (1 << 7);
+    constexpr uint16_t dRoot = 3;
+    constexpr uint16_t fRoot = 6;
+    constexpr auto up = FollowPolicy::SnapUp;
+    constexpr auto down = FollowPolicy::SnapDown;
+    constexpr auto match = FollowPolicy::MatchOnly;
+    constexpr auto rootOnly = HarmonyTones::Root;
+    constexpr auto fifths = HarmonyTones::RootFifth;
+
+    // F over C major moves to G going up or to E going down.
+    assert(followNote(29, cMajor, major, up) == 31);
+    assert(followNote(29, cMajor, major, down) == 28);
+    assert(followNote(28, cMajor, major, up) == 28);
+    assert(followNote(28, cMajor, major, down) == 28);
+    assert(followNote(29, cMajor, major, down, fifths) == 24);
+    assert(followNote(29, cMajor, major, up, rootOnly) == 36);
+    assert(followNote(0, fRoot, nullptr, down, rootOnly) == -1);
+    assert(followNote(60, dRoot, nullptr, up, rootOnly) == -1);
+    assert(followNote(29, 0, nullptr, up, fifths) == -1);
+    assert(followNote(29, 0, nullptr, down, rootOnly) == -1);
+    assert(followNote(61, cMajor, major, up) == -1);
+    assert(followNote(29, cMajor, major, FollowPolicy::AsWritten, rootOnly) == 29);
+
+    // Root + 5th adds a perfect fifth to a single-note or octave guide.
+    assert(followNote(31, 1, nullptr, match, fifths) == 31);
+    assert(followNote(31, cMajor, octaves, match, fifths) == 31);
+    assert(followNote(31, cMajor, octaves, match) == -1);
+    assert(followNote(28, cMajor, major, match, fifths) == -1);
+
+    Config config;
+    assert(mapHarmonyPad(config, 1, 2, nullptr, rootOnly).midi == 74);
+    assert(mapHarmonyPad(config, 1, 2, nullptr, fifths).midi == 69);
+    assert(mapHarmonyPad(config, 2, 2, nullptr, fifths).midi == 74);
+    assert(mapHarmonyPad(config, 1, 0, octaves, fifths).midi == 67);
+    config.page = -1;
+    assert(mapHarmonyPad(config, 9, 0, major, rootOnly).midi == 48);
+    assert(mapHarmonyPad(config, 9, 0, major, fifths).midi == 55);
+    config.page = 0;
+
+    for (uint8_t root = 0; root < kRootCount; ++root) {
+        const uint16_t guide = (root + 1) | (1 << 7);
+        for (auto tones : {HarmonyTones::Chord, fifths, rootOnly}) {
+            for (uint8_t pad = 0; pad < kPadCount; ++pad) {
+                const auto pitch = mapHarmonyPad(config, pad, root, major, tones);
+                if (inPlayableRange(pitch, true))
+                    assert(followNote(pitch.synth, guide, major, match, tones) == pitch.synth);
+            }
+            for (int note = 0; note <= 60; ++note) {
+                int above = note;
+                while (above <= 60 && followNote(above, guide, major, match, tones) < 0) ++above;
+                int below = note;
+                while (below >= 0 && followNote(below, guide, major, match, tones) < 0) --below;
+                assert(followNote(note, guide, major, up, tones) == (above <= 60 ? above : -1));
+                assert(followNote(note, guide, major, down, tones) == below);
+            }
+        }
+    }
+}
+
 static void testMidiBurst() {
     melodic::MidiHitQueue queue;
     melodic::MidiHit hit;
@@ -325,6 +390,7 @@ int main() {
     testRecordPosition();
     testMidiBurst();
     testFollowPlayback();
+    testHarmonyToneSetsAndDirection();
     Config c;
     assert(melodic::mapPad(c, 0).midi == 60);
     assert(melodic::mapPad(c, 9).midi == 69);

@@ -3266,11 +3266,11 @@ void Controller::encoder_action() {
                     if (!alertFlag && enc.actionCurrent != ENC_NONE)
                         progression_stepControl(encNum_, enc.actionCurrent == ENC_INC ? 1 : -1);
                 } else if (melodicPerformance.active && menu == LAYER_SONG_MENU &&
-                           (encNum_ < 4 || (encNum_ == 4 && melodicPerformance.scale == melodic::Scale::Harmony &&
+                           (encNum_ < 4 || (encNum_ < 6 && melodicPerformance.scale == melodic::Scale::Harmony &&
                                            selectedLayerNum >= 0 && layerSong_isMelodic(selectedLayerNum)))) {
                     if (!alertFlag && enc.actionCurrent != ENC_NONE) {
                         const int8_t direction = enc.actionCurrent == ENC_INC ? 1 : -1;
-                        if (encNum_ == 4) harmony_followPolicy(direction);
+                        if (encNum_ >= 4) harmony_stepControl(encNum_, direction);
                         else melodic_stepControl(encNum_, direction);
                     }
                 } else switch (enc.mode) {
@@ -16953,28 +16953,28 @@ void Controller::progression_show(bool open) {
 }
 
 void Controller::progression_stepControl(uint8_t control, int8_t direction) {
-    switch (control) {
-        case 0:
+    switch (songMenu.page().param[control]) {
+        case SG_PROG_KEY:
             melodic::stepProgressionKey(progression, direction);
             break;
-        case 1:
+        case SG_PROG_SCALE:
             melodic::stepProgressionScale(progression, direction);
             break;
-        case 2:
+        case SG_PROG_PRESET:
             melodic::stepProgressionPreset(progression, direction, rngNext);
             break;
-        case 3:
+        case SG_PROG_ORDER:
             progression.arp = 1 + (progression.arp - 1 + 4 + direction) % 4;
             break;
-        case 4: {
+        case SG_PROG_NOTES: {
             constexpr int lastRate = sizeof(kSynthArpRate) / sizeof(kSynthArpRate[0]) - 1;
             progressionArpRate = clamp((int)progressionArpRate + direction, 0, lastRate);
             break;
         }
-        case 5:
+        case SG_PROG_GATE:
             progressionGate = clamp((int)progressionGate + direction, 0, (int)kSynthGateMax);
             break;
-        case 7:
+        case SG_PROG_BANK:
             melodic::stepProgressionBank(progression, direction);
             break;
     }
@@ -17055,11 +17055,25 @@ void Controller::melodic_stepControl(uint8_t control_, int8_t direction_) {
         harmonyRoutes[selectedLayerNum].source = melodicPerformance.followLayer;
 }
 
-void Controller::harmony_followPolicy(int8_t direction) {
+void Controller::harmony_stepControl(uint8_t control, int8_t direction) {
+    using melodic::FollowPolicy;
+    using melodic::HarmonyTones;
+
     auto& route = harmonyRoutes[selectedLayerNum];
     const uint32_t irq = __get_PRIMASK();
     __disable_irq();
-    route.policy = static_cast<melodic::FollowPolicy>((static_cast<int>(route.policy) + 3 + direction) % 3);
+    switch (songMenu.page().param[control]) {
+        case SG_FOLLOW_POLICY: {
+            constexpr int count = static_cast<int>(FollowPolicy::Count);
+            route.policy = static_cast<FollowPolicy>((static_cast<int>(route.policy) + count + direction) % count);
+            break;
+        }
+        case SG_HARMONY_TONES: {
+            constexpr int count = static_cast<int>(HarmonyTones::Count);
+            route.tones = static_cast<HarmonyTones>((static_cast<int>(route.tones) + count + direction) % count);
+            break;
+        }
+    }
     route.source = melodicPerformance.followLayer;
     __set_PRIMASK(irq);
 }
@@ -17068,13 +17082,14 @@ void Controller::harmonyResolveSource() {
     if (!melodicPerformance.active || melodicPerformance.scale != melodic::Scale::Harmony) return;
     if (selectedLayerNum < 0) return;
     auto& route = harmonyRoutes[selectedLayerNum];
-    const bool following = route.policy != melodic::FollowPolicy::AsWritten;
-    if (following && harmonySourceEligible(route.source)) {
+    const bool rememberSource = route.policy != melodic::FollowPolicy::AsWritten ||
+                                route.tones != melodic::HarmonyTones::Chord;
+    if (rememberSource && harmonySourceEligible(route.source)) {
         melodicPerformance.followLayer = route.source;
         return;
     }
     if (harmonySourceEligible(melodicPerformance.followLayer)) {
-        if (following) route.source = melodicPerformance.followLayer;
+        if (rememberSource) route.source = melodicPerformance.followLayer;
         return;
     }
     const uint16_t available = harmonySources();
@@ -17084,7 +17099,7 @@ void Controller::harmonyResolveSource() {
             populated |= 1u << layer;
     }
     melodicPerformance.followLayer = melodic::resolveFollowLayer(melodicPerformance.followLayer, available, populated, kLayerLibrarySize);
-    if (following) route.source = melodicPerformance.followLayer;
+    if (rememberSource) route.source = melodicPerformance.followLayer;
 }
 
 uint16_t Controller::harmonySources() {
@@ -17136,7 +17151,9 @@ melodic::Note Controller::melodic_padNote(uint8_t pad, uint16_t guide) {
     if (!guide) return melodic::mapMidi(0);
     const uint8_t chord = guide >> 7;
     const auto* tones = chord > 0 && chord <= 6 ? kSynthChordSemis[chord - 1] : nullptr;
-    return melodic::mapHarmonyPad(melodicPerformance, pad, ((guide & 0x7F) - 1) % 12, tones);
+    const auto toneSet = layerSong_isMelodic(selectedLayerNum)
+        ? harmonyRoutes[selectedLayerNum].tones : melodic::HarmonyTones::Chord;
+    return melodic::mapHarmonyPad(melodicPerformance, pad, ((guide & 0x7F) - 1) % 12, tones, toneSet);
 }
 
 void Controller::melodic_refreshPadLeds() {
@@ -21390,7 +21407,7 @@ void Controller::interruptPlayTick() {
                                         source != i && layerSong_isMelodic(source) ? harmonyStep[source] : 0;
                                     const uint8_t chord = guide >> 7;
                                     const auto* tones = chord > 0 && chord <= 6 ? kSynthChordSemis[chord - 1] : nullptr;
-                                    const int note = melodic::followNote(beat.getNote(), guide, tones, route.policy);
+                                    const int note = melodic::followNote(beat.getNote(), guide, tones, route.policy, route.tones);
                                     if (note >= 0) {
                                         Beat effective = beat;
                                         effective.setNote(note);
@@ -24206,9 +24223,9 @@ static const char* const kSongCurveName[kMaxFillLevel + 1] = {"      FLAT", "   
 SongMenu::SongMenu(Controller& controller)
     : PageMenu(controller, kSongLayout),
       notePage_{{SG_ROOT, SG_SCALE, SG_OCTAVE, SG_PAGE, SG_TYPE, SG_B, SG_C, SG_D}, this},
-      harmonyPage_{{SG_ROOT, SG_SCALE, SG_OCTAVE, SG_PAGE, SG_FOLLOW_POLICY, SG_B, SG_C, SG_D}, this},
-      progressionPage_{{SG_PROG_KEY, SG_PROG_SCALE, SG_PROG_PRESET, SG_PROG_ORDER,
-                        SG_PROG_NOTES, SG_PROG_GATE, SG_PROG_WRITE, SG_PROG_BANK}, this} {
+      harmonyPage_{{SG_ROOT, SG_SCALE, SG_OCTAVE, SG_PAGE, SG_FOLLOW_POLICY, SG_HARMONY_TONES, SG_C, SG_D}, this},
+      progressionPage_{{SG_PROG_KEY, SG_PROG_SCALE, SG_PROG_BANK, SG_PROG_PRESET,
+                        SG_PROG_ORDER, SG_PROG_NOTES, SG_PROG_GATE, SG_PROG_WRITE}, this} {
     def_ = {kHeaderBlank, "   ", 0, 0, -1, ui::PARAM_LIST};
 }
 
@@ -24272,6 +24289,7 @@ const char* SongMenu::header(uint8_t id) const {
         case SG_PROG_GATE: return "GATE      ";
         case SG_PROG_BANK: return "BANK      ";
         case SG_FOLLOW_POLICY: return "FOLLOW OUT";
+        case SG_HARMONY_TONES: return "TONES     ";
         case SG_VALUE: return "LEVEL     ";
         case SG_TYPE: return "S-GRID    ";  // song grid: QUANTIZE (free on the RHYTHM grid) or STEP (steps)
         case SG_A: return m ? "NOTE      " : "TUNE      ";
@@ -24365,8 +24383,15 @@ uint8_t SongMenu::format(uint8_t id, int16_t value, char text[11]) const {
             snprintf(text, 11, "%6u PCT", 5U * (c_.progressionGate + 1));
             return 10;
         case SG_FOLLOW_POLICY: {
-            constexpr const char* names[] = {"AS WRITTEN", "NEAREST", "MATCH ONLY"};
+            constexpr const char* names[] = {"AS WRITTEN", "NEAREST", "MATCH ONLY", "SNAP UP", "SNAP DOWN"};
+            static_assert(sizeof(names) / sizeof(names[0]) == static_cast<unsigned>(melodic::FollowPolicy::Count));
             snprintf(text, 11, "%10s", names[static_cast<uint8_t>(c_.harmonyRoutes[layer()].policy)]);
+            return 10;
+        }
+        case SG_HARMONY_TONES: {
+            constexpr const char* names[] = {"CHORD", "ROOT + 5TH", "ROOT"};
+            static_assert(sizeof(names) / sizeof(names[0]) == static_cast<unsigned>(melodic::HarmonyTones::Count));
+            snprintf(text, 11, "%10s", names[static_cast<uint8_t>(c_.harmonyRoutes[layer()].tones)]);
             return 10;
         }
         case SG_OCTAVE: snprintf(text, 11, "%10d", config.octave); return 10;

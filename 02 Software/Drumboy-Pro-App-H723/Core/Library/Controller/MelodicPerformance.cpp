@@ -86,6 +86,15 @@ Note mapDegrees(const Config& config, uint8_t pad, uint8_t root, const ScaleDef&
     return fromMidi(base + scaleOctave * 12 + scale.semitones[scaleIndex]);
 }
 
+// Keep the live keyboard and sequenced follower on the same pitches.
+const int8_t* harmonyIntervals(const int8_t* chord, HarmonyTones tones) {
+    constexpr static int8_t rootFifth[] = {0, 7, -1, -1};
+    constexpr static int8_t root[] = {0, -1, -1, -1};
+    if (tones == HarmonyTones::RootFifth) return rootFifth;
+    if (tones == HarmonyTones::Root) return root;
+    return chord;
+}
+
 }  // namespace
 
 Note mapPad(const Config& config, uint8_t pad) {
@@ -93,11 +102,13 @@ Note mapPad(const Config& config, uint8_t pad) {
     return mapDegrees(config, pad, config.root, kScales[index < static_cast<uint8_t>(Scale::Harmony) ? index : 0]);
 }
 
-Note mapHarmonyPad(const Config& config, uint8_t pad, uint8_t root, const int8_t* chord) {
-    if (!chord) return mapDegrees(config, pad, root, kScales[static_cast<uint8_t>(Scale::Major)]);
+Note mapHarmonyPad(const Config& config, uint8_t pad, uint8_t root, const int8_t* chord,
+                   HarmonyTones toneSet) {
+    const auto* intervals = harmonyIntervals(chord, toneSet);
+    if (!intervals) return mapDegrees(config, pad, root, kScales[static_cast<uint8_t>(Scale::Major)]);
     ScaleDef tones{nullptr, {0}, 1};
-    for (uint8_t i = 1; i < 4 && chord[i] > 0 && chord[i] < 12; ++i)
-        tones.semitones[tones.size++] = chord[i];
+    for (uint8_t i = 1; i < 4 && intervals[i] > 0 && intervals[i] < 12; ++i)
+        tones.semitones[tones.size++] = intervals[i];
     return mapDegrees(config, pad, root, tones);
 }
 
@@ -329,14 +340,15 @@ void HarmonyPreview::consider(uint16_t tick, uint16_t position, uint16_t candida
     if (candidate && (step == 0 || tick <= position)) step = candidate;
 }
 
-int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy) {
+int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy, HarmonyTones toneSet) {
     if (policy == FollowPolicy::AsWritten) return note;
     if (!guide || !((guide & 0x7f)) || note > 60) return -1;
     const int root = ((guide & 0x7f) - 1) % 12;
     uint16_t mask = 0;
-    if (chord) {
-        for (int i = 0; i < 4 && chord[i] >= 0; ++i)
-            mask |= 1u << ((root + chord[i]) % 12);
+    const auto* intervals = harmonyIntervals(chord, toneSet);
+    if (intervals) {
+        for (int i = 0; i < 4 && intervals[i] >= 0; ++i)
+            mask |= 1u << ((root + intervals[i]) % 12);
     } else {
         const auto& major = kScales[static_cast<uint8_t>(Scale::Major)];
         for (uint8_t i = 0; i < major.size; ++i)
@@ -347,9 +359,11 @@ int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy p
     };
     if (matches(note)) return note;
     if (policy == FollowPolicy::MatchOnly) return -1;
+    const bool allowDown = policy != FollowPolicy::SnapUp;
+    const bool allowUp = policy != FollowPolicy::SnapDown;
     for (int distance = 1; distance < 12; ++distance) {
-        if (matches(note - distance)) return note - distance;
-        if (matches(note + distance)) return note + distance;
+        if (allowDown && matches(note - distance)) return note - distance;
+        if (allowUp && matches(note + distance)) return note + distance;
     }
     return -1;
 }

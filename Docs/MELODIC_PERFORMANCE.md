@@ -31,21 +31,30 @@ FOLLOW shows the source and mapping. `L02 D SCL` means a major scale rooted on D
 
 Harmony follows the active bank. Recording stores the pitches you actually play. Incoming MIDI keeps its absolute pitches.
 
-On a melodic synth follower, turn the first lower encoder to change **FOLLOW OUT** below **FOLLOW**.
+On a melodic synth follower, the second lower encoder sets **TONES** for live pads and sequenced following.
 
-- **AS WRITTEN** plays the stored melody.
-- **NEAREST** moves the root of each scheduled attack to the nearest playable note in the guide. Ties go down.
-- **MATCH ONLY** replaces an attack with a rest when its stored root is outside the guide.
+- **CHORD** uses the written arp's chord tones. A single guide note supplies a major scale rooted on that note.
+- **ROOT + 5TH** uses the guide's root and a perfect fifth, including with single notes and octave arps.
+- **ROOT** uses the root across octaves. Use **OCTAVE** or **PAGE** to bring the live pads into range.
 
-A single guide note supplies its major scale. A guide arpeggio supplies its chord tones. For a follower arpeggio, the chosen policy applies to the root at onset. A configured follower waits for a usable guide after transport start or a bank change. Its policy stays active when you leave Note mode and resets on project load. The original pitches remain available by switching back to AS WRITTEN.
+The first lower encoder sets **FOLLOW OUT** for the written sequence.
+
+- **AS WRITTEN** plays the stored melody. **TONES** still shapes the live pads.
+- **NEAREST** moves each scheduled attack to the closest allowed note. Ties go down.
+- **MATCH ONLY** plays matching attacks and turns off-notes into rests.
+- **SNAP UP** and **SNAP DOWN** keep matching notes and move off-notes in the chosen direction. An attack becomes a rest if there's no match in range in that direction.
+
+For example, with **CHORD** over C major, a written F becomes G with **SNAP UP** or E with **SNAP DOWN**. On a bass layer, try **ROOT + 5TH** and **NEAREST** while a second follower plays freely with **CHORD**.
+
+For a follower arp, these settings apply to its root at onset. The arp keeps its own shape. A configured sequenced follower waits for a usable guide after transport start or a bank change. Settings are per follower and reset on project load. Switching to **AS WRITTEN** restores playback of the saved pitches.
 
 ## Progression presets
 
 1. Stop playback and enter Note mode on a melodic synth layer. Use an empty pattern with room for four bars.
-2. Press **ADD** (the solid dot) to open the progression picker. The top knobs are **KEY**, **SCALE**, **PROG**, and **ARP ORDER**. On the bottom row, the fourth knob is **BANK**. Choose **CLASSIC** for the eight original progressions, or browse five presets each in **TECHNO**, **HOUSE**, **LO-FI**, **SYNTHWAVE**, **AMBIENT**, and **HIP-HOP**.
+2. Press **ADD** (the solid dot) to open the progression picker. From left to right, the upper knobs are **KEY**, **SCALE**, **BANK**, and **PROG**. Below them are **ARP ORDER**, **NOTES**, **GATE**, and the **WRITE BARS** status field. Choose **CLASSIC** for the eight original progressions, or browse five presets each in **TECHNO**, **HOUSE**, **LO-FI**, **SYNTHWAVE**, **AMBIENT**, and **HIP-HOP**.
 3. In a genre bank, **SCALE** starts in automatic mode. **AUTO MAJOR** or **AUTO MINOR** shows the selected preset's home mode. Turn the knob to browse only major or only minor presets. Some presets use borrowed chords as part of their sound. The preset supplies a suggested key until you turn **KEY**. After that, your key stays in place as you browse or change banks.
 4. Turn **PROG** past the last preset, or back one click from the first, for **SHUFFLE**. The field shows the selected preset's name. Turn away and back to draw again. Shuffle stays in the current genre and scale filter. A filter with one match will always pick that preset.
-5. The first two lower knobs set **NOTES** (2, 3, 4, 6, or 8 attacks per bar) and **GATE** (5–100% of each note's time slot, in 5% steps). Defaults are 3 attacks and 50% gate. **NOTES** shows both the attack count and the size of the largest chord, for example **3 / 4 TONE**. Choose **UP** and **4** notes to hear all four tones of a minor seventh. **RANDOM** arp order can repeat a tone.
+5. Lower knobs two and three set **NOTES** (2, 3, 4, 6, or 8 attacks per bar) and **GATE** (5–100% of each note's time slot, in 5% steps). Defaults are 3 attacks and 50% gate. **NOTES** shows both the attack count and the size of the largest chord, for example **3 / 4 TONE**. Choose **UP** and **4** notes to hear all four tones of a minor seventh. **RANDOM** arp order can repeat a tone.
 6. When **WRITE BARS** says **PRESS ADD**, press **ADD** again to write. Press **CLEAR** (the open circle) to leave the picker without writing.
 
 Try **HOUSE → DEEP**. In its suggested D minor, it writes Dm7, Am7, Bb, and C. Try **CLASSIC → MAJOR → 1-5-6-4** in C for C, G, Am, and F. Each chord writes one arpeggio step at the start of its bar. Use Layer Song to edit the written steps. Song loop and shift settings still govern where you hear them.
@@ -77,22 +86,22 @@ Requirements are CMake, Ninja, Python 3, a host C++ compiler, and a complete Arm
 ./scripts/build_firmware.sh
 ```
 
-The script builds the application, generates `build/package/Drumboy_Pro_Fw_01_21.bin`, checks its header, version, payload length, flash padding, CRC-32, vector table, and application payload, then runs the host tests.
+The script builds the application, generates `build/package/Drumboy_Pro_Fw_01_23.bin`, checks its header, version, payload length, flash padding, CRC-32, vector table, and application payload, then runs the host tests.
 
-Use `Drumboy_Pro_Fw_01_21.bin` on the SD card. The updater reads the numeric V1.21 package header. Once the application starts, the startup screen and GLOBAL → ABOUT show **MELODIC R10 BASE V1.10**.
+Use `Drumboy_Pro_Fw_01_23.bin` on the SD card. The updater reads the numeric V1.23 package header. Once the application starts, the startup screen and GLOBAL → ABOUT show **MELODIC R12 BASE V1.10**.
 
-**Melodic r10** is the fork revision. **V1.10** is the Randomwaves application it is based on. The package version is a separate number for the updater. Keep the short filename because the factory bootloader's FAT reader rejects filenames of 32 characters.
+**Melodic r12** is the fork revision. **V1.10** is the Randomwaves application it is based on. The package version is a separate number for the updater. Keep the short filename because the factory bootloader's FAT reader rejects filenames of 32 characters.
 
 No build or test command flashes a device.
 
 ## Hardware test gate
 
-Use this order for the r10 hardware pass.
+Use this order for the r12 hardware pass.
 
-1. Confirm **MELODIC R10 BASE V1.10** in **GLOBAL → ABOUT**. Check ordinary drum pads and Layer Song editing.
+1. Confirm **MELODIC R12 BASE V1.10** in **GLOBAL → ABOUT**. Check ordinary drum pads and Layer Song editing.
 2. Test Note mode on a synth and a sample. Page until some pads are out of range. Check that lit pads match the notes you can play. Record slightly ahead of the grid in a one-step pattern and check the live hit and the next lap. Repeat in 3/4 with an offset loop start.
-3. Generate C major **1-5-6-4** in **CLASSIC**, with **DOWN**, **2** notes, and **25 PCT** gate. Verify the four arps descend with short gates. In an empty pattern, choose **HOUSE → DEEP**, use D minor, and set **UP** and **4** notes. Confirm the first bar plays D, F, A, and C. Turn **KEY**, browse another preset, and confirm your key stays set. Try the major-only filter and enter **SHUFFLE** twice. Check that the name stays steady until you turn **PROG**. Cancel with **CLEAR** and confirm nothing was written. Save and reload a written part and confirm its settings in Layer Song.
-4. Mute the guide layer. On another melodic synth with programmed notes, select the guide under **FOLLOW** and try all three **FOLLOW OUT** policies. Test a guide on a higher-numbered layer, then a lower-numbered layer. Check an empty guide, a bank switch, and a stop/restart.
+3. Check that the third and fourth upper knobs select **BANK** and **PROG**. Check that the first three lower knobs select **ARP ORDER**, **NOTES**, and **GATE**. Generate C major **1-5-6-4** in **CLASSIC**, with **DOWN**, **2** notes, and **25 PCT** gate. Verify the four arps descend with short gates. In an empty pattern, choose **HOUSE → DEEP**, use D minor, and set **UP** and **4** notes. Confirm the first bar plays D, F, A, and C. Turn **KEY**, browse another preset, and confirm your key stays set. Try the major-only filter and enter **SHUFFLE** twice. Check that the name stays steady until you turn **PROG**. Cancel with **CLEAR** and confirm nothing was written. Save and reload a written part and confirm its settings in Layer Song.
+4. Mute a C-major guide. Play the follower pads with **CHORD**, **ROOT + 5TH**, and **ROOT**. With a written F in the follower and **TONES** set to **CHORD**, compare **SNAP UP** (G), **SNAP DOWN** (E), and **AS WRITTEN** (F). Try a second follower with a different **TONES** setting. Check an empty guide, a bank switch, and a stop/restart.
 5. Check MIDI with a monitor. Record incoming notes around grid and bank boundaries. With a long outgoing note held, switch the output channel, then disable note output during another hit. Check that each Note Off uses the original pitch and channel.
 6. Save a copy of a V1.10 project and reopen it under V1.10. Check the original drum part, sample tuning, written synth pitches, arpeggios, fills and loops. Record the hardware revision and package hash with your results.
 
@@ -108,7 +117,11 @@ Do not flash the repository's experimental V2.00 bootloader. Do not use SWD/ST-L
 
 ## Rollback
 
-To return to the previous local test build, use the verified Melodic r9 V1.20 package `Drumboy_Pro_Fw_01_20.bin` (SHA-256 `3a83b07371a63d3099900aa0bfb45c55258a70f766efde041170647de047e5be`) in step 3.
+To return to the r11 picker layout build, use the verified local Melodic r11 V1.22 package `Drumboy_Pro_Fw_01_22.bin` (SHA-256 `ec82a24f9021d42668a623f4afca778c5bdab95b171432386749390fe764a322`) in step 3.
+
+To return to the previous public release, use [Melodic r10 V1.21](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r10) in step 3.
+
+To return to the r9 test build, use the verified Melodic r9 V1.20 package `Drumboy_Pro_Fw_01_20.bin` (SHA-256 `3a83b07371a63d3099900aa0bfb45c55258a70f766efde041170647de047e5be`) in step 3.
 
 To return to Melodic r7, use the verified V1.18 package `Drumboy_Pro_Fw_01_18.bin` (SHA-256 `d106f97d10c6cfb3e52829cff7d80b59e30b2af637ec72fd3501e3050a5c34a7`) in step 3. Use the matching r7 SD assets.
 

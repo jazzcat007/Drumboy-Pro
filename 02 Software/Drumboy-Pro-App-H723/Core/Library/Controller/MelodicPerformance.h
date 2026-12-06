@@ -94,8 +94,11 @@ constexpr int8_t kMaxOctave = 6;
 constexpr int8_t kMinPage = -4;
 constexpr int8_t kMaxPage = 4;
 
+enum class HarmonyTones : uint8_t { Chord, RootFifth, Root, Count };
+
 Note mapPad(const Config& config, uint8_t pad);
-Note mapHarmonyPad(const Config& config, uint8_t pad, uint8_t root, const int8_t* chord);
+Note mapHarmonyPad(const Config& config, uint8_t pad, uint8_t root, const int8_t* chord,
+                   HarmonyTones tones = HarmonyTones::Chord);
 int8_t stepFollowLayer(int8_t current, uint16_t available, uint8_t layerCount, int8_t direction);
 int8_t resolveFollowLayer(int8_t current, uint16_t available, uint16_t populated, uint8_t layerCount);
 
@@ -114,15 +117,17 @@ struct Progression {
     bool shuffled = false;
     uint8_t lastShuffle = 0xff;
 };
-enum class FollowPolicy : uint8_t { AsWritten, Nearest, MatchOnly };
+enum class FollowPolicy : uint8_t { AsWritten, Nearest, MatchOnly, SnapUp, SnapDown, Count };
 
 struct FollowRoute {
     int8_t source = -1;
     FollowPolicy policy = FollowPolicy::AsWritten;
+    HarmonyTones tones = HarmonyTones::Chord;
 };
 
 // Returns a synth note index or -1 for a rest.
-int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy);
+int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy,
+               HarmonyTones tones = HarmonyTones::Chord);
 
 struct ProgressionStep {
     uint8_t midi;
