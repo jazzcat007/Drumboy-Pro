@@ -142,6 +142,8 @@ class Controller {
     melodic::Config melodicPerformance;                                // Runtime-only Note mode; project format is unchanged
     melodic::MidiHitQueue melodicMidiHits;
     melodic::Progression progression;
+    uint8_t progressionArpRate = 1;  // Stock three-note rate.
+    uint8_t progressionGate = kSynthDefaultGate;
     bool progressionOpen = false;
     melodic::FollowRoute harmonyRoutes[kLayerLibrarySize] = {};
     volatile uint32_t melodicBankEpoch = 0;

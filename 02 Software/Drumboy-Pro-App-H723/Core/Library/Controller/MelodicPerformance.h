@@ -100,12 +100,19 @@ int8_t stepFollowLayer(int8_t current, uint16_t available, uint8_t layerCount, i
 int8_t resolveFollowLayer(int8_t current, uint16_t available, uint16_t populated, uint8_t layerCount);
 
 constexpr uint8_t kProgressionBars = 4;
-constexpr uint8_t kProgressionCount = 4;
+enum class ProgressionBank : uint8_t { Classic, Techno, House, LoFi, Synthwave, Ambient, HipHop, Count };
+enum class ProgressionFilter : uint8_t { Any, Major, Minor };
+enum class ProgressionChord : uint8_t { Major = 0, Minor = 1, Fifth = 3, Sus4 = 4, Minor7 = 5 };
 struct Progression {
     uint8_t key = 0;
     bool minor = false;
     uint8_t preset = 0;
     uint8_t arp = 1;
+    ProgressionBank bank = ProgressionBank::Classic;
+    ProgressionFilter filter = ProgressionFilter::Any;
+    bool keyEdited = false;
+    bool shuffled = false;
+    uint8_t lastShuffle = 0xff;
 };
 enum class FollowPolicy : uint8_t { AsWritten, Nearest, MatchOnly };
 
@@ -119,8 +126,14 @@ int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy p
 
 struct ProgressionStep {
     uint8_t midi;
-    uint8_t chord;  // Stock chord index: 0 = major, 1 = minor.
+    ProgressionChord chord;
 };
+void stepProgressionKey(Progression& progression, int8_t direction);
+void stepProgressionScale(Progression& progression, int8_t direction);
+void stepProgressionPreset(Progression& progression, int8_t direction, uint32_t (*random)());
+void stepProgressionBank(Progression& progression, int8_t direction);
+const char* progressionBankName(ProgressionBank bank);
+const char* progressionScaleName(const Progression& progression);
 const char* progressionName(const Progression& progression);
 ProgressionStep progressionStep(const Progression& progression, uint8_t bar);
 

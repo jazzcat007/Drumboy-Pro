@@ -115,41 +115,140 @@ static void testHarmonyPreview() {
     }
 }
 
+static uint32_t presetRandom() { return 11; }
+
 static void testProgressions() {
-    melodic::Progression progression;
+    using namespace melodic;
+    using Chord = ProgressionChord;
+
+    Progression progression;
     const uint8_t majorMidi[] = {48, 55, 57, 53};
-    const uint8_t majorChords[] = {0, 0, 1, 0};
+    const Chord majorChords[] = {Chord::Major, Chord::Major, Chord::Minor, Chord::Major};
     const uint8_t minorMidi[] = {48, 56, 51, 58};
-    const uint8_t minorChords[] = {1, 0, 0, 0};
-    for (uint8_t bar = 0; bar < melodic::kProgressionBars; ++bar) {
+    const Chord minorChords[] = {Chord::Minor, Chord::Major, Chord::Major, Chord::Major};
+    for (uint8_t bar = 0; bar < kProgressionBars; ++bar) {
         progression = {};
-        assert(melodic::progressionStep(progression, bar).midi == majorMidi[bar]);
-        assert(melodic::progressionStep(progression, bar).chord == majorChords[bar]);
+        assert(progressionStep(progression, bar).midi == majorMidi[bar]);
+        assert(progressionStep(progression, bar).chord == majorChords[bar]);
         progression.key = 2;
-        assert(melodic::progressionStep(progression, bar).midi == majorMidi[bar] + 2);
+        assert(progressionStep(progression, bar).midi == majorMidi[bar] + 2);
         progression.key = 0;
-        progression.minor = true;
-        assert(melodic::progressionStep(progression, bar).midi == minorMidi[bar]);
-        assert(melodic::progressionStep(progression, bar).chord == minorChords[bar]);
+        stepProgressionScale(progression, 1);
+        assert(progressionStep(progression, bar).midi == minorMidi[bar]);
+        assert(progressionStep(progression, bar).chord == minorChords[bar]);
     }
     const uint16_t scaleMasks[] = {0xAB5, 0x5AD};
+    progression = {};
     for (uint8_t scale = 0; scale < 2; ++scale) {
-        progression.minor = scale != 0;
-        for (progression.preset = 0; progression.preset < melodic::kProgressionCount; ++progression.preset) {
-            assert(strlen(melodic::progressionName(progression)) == 7);
-            for (progression.key = 0; progression.key < melodic::kRootCount; ++progression.key) {
-                for (uint8_t bar = 0; bar < melodic::kProgressionBars; ++bar) {
-                    const auto step = melodic::progressionStep(progression, bar);
+        for (uint8_t preset = 0; preset < 4; ++preset) {
+            assert(strlen(progressionName(progression)) == 7);
+            for (progression.key = 0; progression.key < kRootCount; ++progression.key) {
+                for (uint8_t bar = 0; bar < kProgressionBars; ++bar) {
+                    const auto step = progressionStep(progression, bar);
                     const uint8_t degree = (step.midi - progression.key) % 12;
-                    const uint8_t third = step.chord ? 3 : 4;
-                    assert(step.chord <= 1 && step.midi >= 48 && step.midi <= 70);
+                    const uint8_t third = step.chord == Chord::Minor ? 3 : 4;
+                    assert(step.chord == Chord::Major || step.chord == Chord::Minor);
+                    assert(step.midi >= 48 && step.midi <= 70);
                     assert((scaleMasks[scale] & (1u << degree)) != 0);
                     assert((scaleMasks[scale] & (1u << ((degree + third) % 12))) != 0);
                     assert((scaleMasks[scale] & (1u << ((degree + 7) % 12))) != 0);
                 }
             }
+            stepProgressionPreset(progression, 1, presetRandom);
+        }
+        assert(progression.preset == 0 && !progression.shuffled);
+        stepProgressionScale(progression, 1);
+    }
+}
+
+static void testGenreProgressions() {
+    using namespace melodic;
+    constexpr auto banks = static_cast<uint8_t>(ProgressionBank::Count);
+    Progression progression;
+    const char* names[30] = {};
+    unsigned count = 0;
+    uint8_t chords = 0;
+    for (unsigned bank = 1; bank < banks; ++bank) {
+        stepProgressionBank(progression, 1);
+        assert(static_cast<uint8_t>(progression.bank) == bank);
+        assert(strlen(progressionBankName(progression.bank)) <= 10);
+        unsigned minor = 0;
+        for (unsigned preset = 0; preset < 5; ++preset) {
+            assert(progression.preset == preset && !progression.shuffled);
+            const char* name = progressionName(progression);
+            assert(strlen(name) > 0 && strlen(name) <= 10);
+            for (unsigned i = 0; i < count; ++i) assert(strcmp(name, names[i]) != 0);
+            names[count++] = name;
+            if (strcmp(progressionScaleName(progression), "AUTO MINOR") == 0) ++minor;
+            else assert(strcmp(progressionScaleName(progression), "AUTO MAJOR") == 0);
+            assert(progression.key < kRootCount && !progression.keyEdited);
+            for (uint8_t bar = 0; bar < kProgressionBars; ++bar) {
+                const auto home = progressionStep(progression, bar);
+                const auto chord = static_cast<uint8_t>(home.chord);
+                assert(chord < 6 && chord != 2);
+                chords |= 1u << chord;
+                for (uint8_t key = 0; key < kRootCount; ++key) {
+                    auto transposed = progression;
+                    transposed.key = key;
+                    const auto step = progressionStep(transposed, bar);
+                    assert(step.midi == home.midi - progression.key + key);
+                    assert(step.midi >= 48 && step.midi <= 70);
+                    assert(step.chord == home.chord);
+                }
+            }
+            stepProgressionPreset(progression, 1, presetRandom);
+        }
+        assert(progression.shuffled && progression.preset != 4);
+        const uint8_t previousShuffle = progression.preset;
+        stepProgressionPreset(progression, 1, presetRandom);
+        assert(!progression.shuffled && progression.preset == 0);
+        stepProgressionPreset(progression, -1, presetRandom);
+        assert(progression.shuffled && progression.preset != previousShuffle && progression.preset != 0);
+        assert(minor > 0 && minor < 5);
+
+        stepProgressionScale(progression, 1);
+        assert(!progression.shuffled && strcmp(progressionScaleName(progression), "MAJOR") == 0);
+        for (unsigned i = 0; i <= 5 - minor; ++i) {
+            assert(strcmp(progressionScaleName(progression), "MAJOR") == 0);
+            stepProgressionPreset(progression, 1, presetRandom);
+        }
+        stepProgressionScale(progression, 1);
+        assert(!progression.shuffled && strcmp(progressionScaleName(progression), "NAT MINOR") == 0);
+        for (unsigned i = 0; i <= minor; ++i) {
+            assert(strcmp(progressionScaleName(progression), "NAT MINOR") == 0);
+            stepProgressionPreset(progression, -1, presetRandom);
         }
     }
+    assert(count == 30 && chords == 0x3b);
+    stepProgressionKey(progression, -1);
+    const uint8_t key = progression.key;
+    stepProgressionBank(progression, 1);
+    assert(progression.bank == ProgressionBank::Classic && progression.key == key);
+    stepProgressionBank(progression, 1);
+    stepProgressionPreset(progression, 1, presetRandom);
+    stepProgressionPreset(progression, -1, presetRandom);
+    stepProgressionPreset(progression, -1, presetRandom);
+    assert(progression.shuffled && progression.key == key);
+    stepProgressionScale(progression, 1);
+    assert(!progression.shuffled && progression.key == key);
+    assert(strcmp(progressionName(progression), "BEACON") == 0);  // Techno has one major preset.
+    stepProgressionPreset(progression, 1, presetRandom);
+    assert(progression.shuffled && strcmp(progressionName(progression), "BEACON") == 0);
+
+    // DEEP begins with Dm7. Harmony includes C even when NOTES plays fewer than four notes.
+    progression = {};
+    stepProgressionBank(progression, 1);
+    stepProgressionBank(progression, 1);
+    stepProgressionPreset(progression, 1, presetRandom);
+    stepProgressionPreset(progression, 1, presetRandom);
+    assert(strcmp(progressionName(progression), "DEEP") == 0);
+    const auto step = progressionStep(progression, 0);
+    assert(step.midi == 50 && step.chord == ProgressionChord::Minor7);
+    const int8_t minorSeventh[] = {0, 3, 7, 10};
+    const uint16_t guide = (mapMidi(step.midi).synth + 1) | ((static_cast<uint8_t>(step.chord) + 1) << 7);
+    assert(followNote(24, guide, minorSeventh, FollowPolicy::MatchOnly) == 24);
+    assert(followNote(25, guide, minorSeventh, FollowPolicy::MatchOnly) == -1);
+    assert(mapHarmonyPad({}, 3, step.midi % 12, minorSeventh).midi == 72);
 }
 
 static void testPlayableRange() {
@@ -221,6 +320,7 @@ int main() {
     testHarmony();
     testHarmonyPreview();
     testProgressions();
+    testGenreProgressions();
     testPlayableRange();
     testRecordPosition();
     testMidiBurst();

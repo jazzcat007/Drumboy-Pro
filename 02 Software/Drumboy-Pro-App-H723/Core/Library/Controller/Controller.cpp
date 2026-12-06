@@ -16941,8 +16941,9 @@ void Controller::melodic_toggle() {
 }
 
 void Controller::progression_show(bool open) {
-    if (open) {
-        if (melodicPerformance.scale != melodic::Scale::Harmony) progression.key = melodicPerformance.root;
+    if (open && progression.bank == melodic::ProgressionBank::Classic) {
+        if (!progression.keyEdited && melodicPerformance.scale != melodic::Scale::Harmony)
+            progression.key = melodicPerformance.root;
         if (melodicPerformance.scale == melodic::Scale::Major || melodicPerformance.scale == melodic::Scale::NaturalMinor)
             progression.minor = melodicPerformance.scale == melodic::Scale::NaturalMinor;
     }
@@ -16954,17 +16955,27 @@ void Controller::progression_show(bool open) {
 void Controller::progression_stepControl(uint8_t control, int8_t direction) {
     switch (control) {
         case 0:
-            progression.key = (progression.key + melodic::kRootCount + direction) % melodic::kRootCount;
+            melodic::stepProgressionKey(progression, direction);
             break;
         case 1:
-            progression.minor = !progression.minor;
-            progression.preset = 0;
+            melodic::stepProgressionScale(progression, direction);
             break;
         case 2:
-            progression.preset = (progression.preset + melodic::kProgressionCount + direction) % melodic::kProgressionCount;
+            melodic::stepProgressionPreset(progression, direction, rngNext);
             break;
         case 3:
             progression.arp = 1 + (progression.arp - 1 + 4 + direction) % 4;
+            break;
+        case 4: {
+            constexpr int lastRate = sizeof(kSynthArpRate) / sizeof(kSynthArpRate[0]) - 1;
+            progressionArpRate = clamp((int)progressionArpRate + direction, 0, lastRate);
+            break;
+        }
+        case 5:
+            progressionGate = clamp((int)progressionGate + direction, 0, (int)kSynthGateMax);
+            break;
+        case 7:
+            melodic::stepProgressionBank(progression, direction);
             break;
     }
 }
@@ -17003,8 +17014,9 @@ void Controller::progression_apply() {
         Beat& beat = bank.beatLibrary[bar];
         beat.setNote(melodic::mapMidi(step.midi).synth);
         beat.setArpType(progression.arp);
-        beat.setArpRate(1);  // Three notes
-        beat.setChord(step.chord);
+        beat.setArpRate(progressionArpRate);
+        beat.setGate(progressionGate);
+        beat.setChord(static_cast<uint8_t>(step.chord));
     }
     harmonyStep[layer] = 0;
     layerSong_calculateLastActiveBeatNum(layer, bankNum);
@@ -24195,8 +24207,8 @@ SongMenu::SongMenu(Controller& controller)
     : PageMenu(controller, kSongLayout),
       notePage_{{SG_ROOT, SG_SCALE, SG_OCTAVE, SG_PAGE, SG_TYPE, SG_B, SG_C, SG_D}, this},
       harmonyPage_{{SG_ROOT, SG_SCALE, SG_OCTAVE, SG_PAGE, SG_FOLLOW_POLICY, SG_B, SG_C, SG_D}, this},
-      progressionPage_{{SG_PROG_KEY, SG_PROG_SCALE, SG_PROG_PRESET, SG_PROG_ACTION,
-                        ui::kNoParam, ui::kNoParam, ui::kNoParam, ui::kNoParam}, this} {
+      progressionPage_{{SG_PROG_KEY, SG_PROG_SCALE, SG_PROG_PRESET, SG_PROG_ORDER,
+                        SG_PROG_NOTES, SG_PROG_GATE, SG_PROG_WRITE, SG_PROG_BANK}, this} {
     def_ = {kHeaderBlank, "   ", 0, 0, -1, ui::PARAM_LIST};
 }
 
@@ -24226,7 +24238,7 @@ const ui::ParamDef& SongMenu::def(uint8_t id) const {
     def_.flags = ui::PARAM_LIST;
     def_.min = 0;
     def_.max = 0;
-    if ((id == SG_PAGE && melodic()) || id == SG_PROG_ACTION) def_.flags |= ui::PARAM_ALT;
+    if (id == SG_PAGE && melodic()) def_.flags |= ui::PARAM_ALT;
     if (melodic() && ((id == SG_TYPE) || (id == SG_A) || (id == SG_D))) def_.flags |= ui::PARAM_ALT;  // SLIDE / ACCENT, GATE, RANGE
     if (!melodic() && (id == SG_A) && (beat() != nullptr)) {
         def_.min = 0;  // TUNE -12 .. +12 as 0 .. 24, bipolar bar from 12
@@ -24253,8 +24265,12 @@ const char* SongMenu::header(uint8_t id) const {
         case SG_PAGE: return "PAGE      ";
         case SG_PROG_KEY: return "KEY       ";
         case SG_PROG_SCALE: return "SCALE     ";
-        case SG_PROG_PRESET: return "PROG      ";
-        case SG_PROG_ACTION: return "ARP ORDER ";
+        case SG_PROG_PRESET: return c_.progression.shuffled ? "SHUFFLE   " : "PROG      ";
+        case SG_PROG_ORDER: return "ARP ORDER ";
+        case SG_PROG_WRITE: return "WRITE BARS";
+        case SG_PROG_NOTES: return "NOTES     ";
+        case SG_PROG_GATE: return "GATE      ";
+        case SG_PROG_BANK: return "BANK      ";
         case SG_FOLLOW_POLICY: return "FOLLOW OUT";
         case SG_VALUE: return "LEVEL     ";
         case SG_TYPE: return "S-GRID    ";  // song grid: QUANTIZE (free on the RHYTHM grid) or STEP (steps)
@@ -24321,9 +24337,33 @@ uint8_t SongMenu::format(uint8_t id, int16_t value, char text[11]) const {
         }
         case SG_SCALE: snprintf(text, 11, "%10s", melodic::scaleName(config.scale)); return 10;
         case SG_PROG_KEY: snprintf(text, 11, "%10s", melodic::rootName(c_.progression.key)); return 10;
-        case SG_PROG_SCALE: snprintf(text, 11, "%10s", c_.progression.minor ? "NAT MINOR" : "MAJOR"); return 10;
+        case SG_PROG_SCALE: snprintf(text, 11, "%10s", melodic::progressionScaleName(c_.progression)); return 10;
         case SG_PROG_PRESET: snprintf(text, 11, "%10s", melodic::progressionName(c_.progression)); return 10;
-        case SG_PROG_ACTION: return copyField(text, kSynthArpName[c_.progression.arp]);
+        case SG_PROG_ORDER: return copyField(text, kSynthArpName[c_.progression.arp]);
+        case SG_PROG_WRITE: {
+            const char* blocker = c_.progression_blocker();
+            snprintf(text, 11, "%10s", blocker ? blocker : "PRESS ADD");
+            return 10;
+        }
+        case SG_PROG_NOTES: {
+            unsigned maxTones = 0;
+            for (uint8_t bar = 0; bar < melodic::kProgressionBars; ++bar) {
+                const auto index = static_cast<uint8_t>(melodic::progressionStep(c_.progression, bar).chord);
+                unsigned tones = 0;
+                for (int8_t interval : kSynthChordSemis[index]) {
+                    if (interval >= 0) ++tones;
+                }
+                if (tones > maxTones) maxTones = tones;
+            }
+            snprintf(text, 11, "%u / %u TONE", (unsigned)kSynthArpRate[c_.progressionArpRate], maxTones);
+            return 10;
+        }
+        case SG_PROG_BANK:
+            snprintf(text, 11, "%10s", melodic::progressionBankName(c_.progression.bank));
+            return 10;
+        case SG_PROG_GATE:
+            snprintf(text, 11, "%6u PCT", 5U * (c_.progressionGate + 1));
+            return 10;
         case SG_FOLLOW_POLICY: {
             constexpr const char* names[] = {"AS WRITTEN", "NEAREST", "MATCH ONLY"};
             snprintf(text, 11, "%10s", names[static_cast<uint8_t>(c_.harmonyRoutes[layer()].policy)]);
@@ -24381,12 +24421,6 @@ bool SongMenu::alt(uint8_t id, char label[11], uint16_t& color) const {
     memset(label, ' ', 10);
     label[10] = '\0';
     color = MAGENTA;
-    if (id == SG_PROG_ACTION) {
-        const char* blocker = c_.progression_blocker();
-        snprintf(label, 11, "%10s", blocker ? blocker : "PRESS ADD");
-        color = blocker ? GRAY_50 : MAGENTA;
-        return true;
-    }
     if (id == SG_PAGE && melodic()) {
         memcpy(label, "ADD  PROG ", 10);
         return true;

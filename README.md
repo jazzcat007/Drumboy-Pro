@@ -1,6 +1,6 @@
 # Drumboy Pro
 
-**Melodic r7** adds monophonic Note mode, four-bar progression presets, and Harmony following to the Randomwaves V1.10 application. Get the verified SD update from the [Melodic r7 test release](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r7). The [player guide](Docs/MELODIC_PERFORMANCE.md) covers controls, testing, and rollback.
+**Melodic r10** adds genre-based arp progressions, shuffle, and per-step note count and gate controls to the Note mode and Harmony features of this Randomwaves V1.10 fork. Get the verified V1.21 SD update from the [Melodic r10 release](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r10). The [player guide](Docs/MELODIC_PERFORMANCE.md) covers controls, testing, and rollback.
 
 📖 **[Developer Wiki](https://www.randomwaves.io/drumboy-pro/drumboy-pro-wiki.html)** — full hardware specs, schematics walkthrough, firmware architecture, DSP internals, and memory map.
 

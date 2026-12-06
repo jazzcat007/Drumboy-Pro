@@ -41,15 +41,20 @@ A single guide note supplies its major scale. A guide arpeggio supplies its chor
 
 ## Progression presets
 
-1. Stop the sequencer and enter Note mode on a melodic synth layer with an empty pattern in the current bank.
-2. Press **ADD** (the solid dot) to open the progression picker. Turn the four top knobs to choose **KEY**, **SCALE**, **PROG**, and **ARP ORDER**. The numbers show scale degrees. Major and natural minor each have four presets.
-3. When the fourth field says **PRESS ADD**, press **ADD** again to write the four steps. Press **CLEAR** to leave the picker without writing.
+1. Stop playback and enter Note mode on a melodic synth layer. Use an empty pattern with room for four bars.
+2. Press **ADD** (the solid dot) to open the progression picker. The top knobs are **KEY**, **SCALE**, **PROG**, and **ARP ORDER**. On the bottom row, the fourth knob is **BANK**. Choose **CLASSIC** for the eight original progressions, or browse five presets each in **TECHNO**, **HOUSE**, **LO-FI**, **SYNTHWAVE**, **AMBIENT**, and **HIP-HOP**.
+3. In a genre bank, **SCALE** starts in automatic mode. **AUTO MAJOR** or **AUTO MINOR** shows the selected preset's home mode. Turn the knob to browse only major or only minor presets. Some presets use borrowed chords as part of their sound. The preset supplies a suggested key until you turn **KEY**. After that, your key stays in place as you browse or change banks.
+4. Turn **PROG** past the last preset, or back one click from the first, for **SHUFFLE**. The field shows the selected preset's name. Turn away and back to draw again. Shuffle stays in the current genre and scale filter. A filter with one match will always pick that preset.
+5. The first two lower knobs set **NOTES** (2, 3, 4, 6, or 8 attacks per bar) and **GATE** (5–100% of each note's time slot, in 5% steps). Defaults are 3 attacks and 50% gate. **NOTES** shows both the attack count and the size of the largest chord, for example **3 / 4 TONE**. Choose **UP** and **4** notes to hear all four tones of a minor seventh. **RANDOM** arp order can repeat a tone.
+6. When **WRITE BARS** says **PRESS ADD**, press **ADD** again to write. Press **CLEAR** (the open circle) to leave the picker without writing.
 
-For example, C Major and `1-5-6-4` writes C, G, Am, and F. D Major with the same preset writes D, A, Bm, and G. Each chord is a three-note arpeggio in the selected order, placed at the start of one of the first four bars in the layer. Use Layer Song to edit the steps after applying. Existing song loop and shift settings still govern where you hear them.
+Try **HOUSE → DEEP**. In its suggested D minor, it writes Dm7, Am7, Bb, and C. Try **CLASSIC → MAJOR → 1-5-6-4** in C for C, G, Am, and F. Each chord writes one arpeggio step at the start of its bar. Use Layer Song to edit the written steps. Song loop and shift settings still govern where you hear them.
 
-The picker requires four bars of space in the layer and an empty pattern. It shows **BANK USED** if that layer already has steps in the current bank, **STOP FIRST** if playback or recording is active or armed, and **CHECK LOOP** if any of the four attacks falls outside playback. To try several presets without replacing a part, use different empty layers or banks.
+The genre presets use stock major and minor triads, fifths, suspended fourths, and minor sevenths. The stock arp stores a chord type, with up to four tones in a shape. Ninths, add9, diminished, and half-diminished would need additional shapes. The presets use the existing project format and stock arp playback.
 
-For a silent Harmony guide, mute the generated layer and select it with **FOLLOW** from Note mode on another layer.
+The picker shows **BANK USED** when the pattern already has steps, **STOP FIRST** when playback or recording is active or armed, and **CHECK LOOP** when any of the four attacks falls outside playback. To try several presets while keeping each part, use different empty layers or pattern banks.
+
+For a silent Harmony guide, mute the generated layer and select it with **FOLLOW** on another melodic layer. Harmony follows all chord tones written in the arp, even when **NOTES** is set to play fewer attacks. The stock **PROB** control in **LAYER INST** can skip a whole arp. It applies across the layer's banks and leaves the written chord available to Harmony. **NOTES** and **GATE** are saved per step.
 
 ## Playback and recording
 
@@ -72,21 +77,21 @@ Requirements are CMake, Ninja, Python 3, a host C++ compiler, and a complete Arm
 ./scripts/build_firmware.sh
 ```
 
-The script builds the application, generates `build/package/Drumboy_Pro_Fw_01_18.bin`, checks its header, version, payload length, flash padding, CRC-32, vector table, and application payload, then runs the host tests.
+The script builds the application, generates `build/package/Drumboy_Pro_Fw_01_21.bin`, checks its header, version, payload length, flash padding, CRC-32, vector table, and application payload, then runs the host tests.
 
-Use `Drumboy_Pro_Fw_01_18.bin` on the SD card. The updater reads the numeric V1.18 package header. Once the application starts, the startup screen and GLOBAL → ABOUT show **MELODIC R7 / BASE V1.10**.
+Use `Drumboy_Pro_Fw_01_21.bin` on the SD card. The updater reads the numeric V1.21 package header. Once the application starts, the startup screen and GLOBAL → ABOUT show **MELODIC R10 BASE V1.10**.
 
-**Melodic r7** is the fork revision. **V1.10** is the Randomwaves application it is based on. The package version is a separate number for the updater. Keep the short filename because the factory bootloader's FAT reader rejects filenames of 32 characters.
+**Melodic r10** is the fork revision. **V1.10** is the Randomwaves application it is based on. The package version is a separate number for the updater. Keep the short filename because the factory bootloader's FAT reader rejects filenames of 32 characters.
 
 No build or test command flashes a device.
 
 ## Hardware test gate
 
-Use this order for the r7 hardware pass.
+Use this order for the r10 hardware pass.
 
-1. Confirm **MELODIC R7 / BASE V1.10** in **GLOBAL → ABOUT**. Check ordinary drum pads and Layer Song editing.
+1. Confirm **MELODIC R10 BASE V1.10** in **GLOBAL → ABOUT**. Check ordinary drum pads and Layer Song editing.
 2. Test Note mode on a synth and a sample. Page until some pads are out of range. Check that lit pads match the notes you can play. Record slightly ahead of the grid in a one-step pattern and check the live hit and the next lap. Repeat in 3/4 with an offset loop start.
-3. Generate C major **1-5-6-4** on an empty four-bar synth layer. Try **DOWN** and verify that the chord order stays C, G, Am, F while the notes within each arp descend. Cancel another attempt with **CLEAR**.
+3. Generate C major **1-5-6-4** in **CLASSIC**, with **DOWN**, **2** notes, and **25 PCT** gate. Verify the four arps descend with short gates. In an empty pattern, choose **HOUSE → DEEP**, use D minor, and set **UP** and **4** notes. Confirm the first bar plays D, F, A, and C. Turn **KEY**, browse another preset, and confirm your key stays set. Try the major-only filter and enter **SHUFFLE** twice. Check that the name stays steady until you turn **PROG**. Cancel with **CLEAR** and confirm nothing was written. Save and reload a written part and confirm its settings in Layer Song.
 4. Mute the guide layer. On another melodic synth with programmed notes, select the guide under **FOLLOW** and try all three **FOLLOW OUT** policies. Test a guide on a higher-numbered layer, then a lower-numbered layer. Check an empty guide, a bank switch, and a stop/restart.
 5. Check MIDI with a monitor. Record incoming notes around grid and bank boundaries. With a long outgoing note held, switch the output channel, then disable note output during another hit. Check that each Note Off uses the original pitch and channel.
 6. Save a copy of a V1.10 project and reopen it under V1.10. Check the original drum part, sample tuning, written synth pitches, arpeggios, fills and loops. Record the hardware revision and package hash with your results.
@@ -103,7 +108,9 @@ Do not flash the repository's experimental V2.00 bootloader. Do not use SWD/ST-L
 
 ## Rollback
 
-To return to Melodic r6, use the verified V1.17 package `Drumboy_Pro_Fw_01_17.bin` (SHA-256 `8e57aeded7d957afa067049701feb1777b87735ad2716951e8a23984b010ba14`) in step 3. Use the matching r6 SD assets.
+To return to the previous local test build, use the verified Melodic r9 V1.20 package `Drumboy_Pro_Fw_01_20.bin` (SHA-256 `3a83b07371a63d3099900aa0bfb45c55258a70f766efde041170647de047e5be`) in step 3.
+
+To return to Melodic r7, use the verified V1.18 package `Drumboy_Pro_Fw_01_18.bin` (SHA-256 `d106f97d10c6cfb3e52829cff7d80b59e30b2af637ec72fd3501e3050a5c34a7`) in step 3. Use the matching r7 SD assets.
 
 1. Power the unit off and remove the microSD card.
 2. Remove the melodic update package from the card root if the bootloader has not already moved it.

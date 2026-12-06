@@ -119,31 +119,210 @@ int8_t resolveFollowLayer(int8_t current, uint16_t available, uint16_t populated
 }
 
 namespace {
+struct ChordStep {
+    uint8_t root;
+    ProgressionChord chord;
+};
+
 struct ProgressionPreset {
     const char* name;
-    uint8_t degrees[kProgressionBars];
+    uint8_t key;
+    bool minor;
+    ChordStep steps[kProgressionBars];
 };
 
-constexpr ProgressionPreset kProgressions[2][kProgressionCount] = {
-    {{"1-5-6-4", {0, 4, 5, 3}}, {"1-4-5-1", {0, 3, 4, 0}},
-     {"2-5-1-1", {1, 4, 0, 0}}, {"6-4-1-5", {5, 3, 0, 4}}},
-    {{"1-6-3-7", {0, 5, 2, 6}}, {"1-4-5-1", {0, 3, 4, 0}},
-     {"1-7-6-7", {0, 6, 5, 6}}, {"6-7-1-1", {5, 6, 0, 0}}},
+// Roots are semitones from the tonic. Chord qualities use stock Beat chord IDs.
+constexpr ChordStep maj(uint8_t root) { return {root, ProgressionChord::Major}; }
+constexpr ChordStep min(uint8_t root) { return {root, ProgressionChord::Minor}; }
+constexpr ChordStep fifth(uint8_t root) { return {root, ProgressionChord::Fifth}; }
+constexpr ChordStep sus(uint8_t root) { return {root, ProgressionChord::Sus4}; }
+constexpr ChordStep min7(uint8_t root) { return {root, ProgressionChord::Minor7}; }
+
+constexpr ProgressionPreset kClassic[2][4] = {
+    {{"1-5-6-4", 0, false, {maj(0), maj(7), min(9), maj(5)}},
+     {"1-4-5-1", 0, false, {maj(0), maj(5), maj(7), maj(0)}},
+     {"2-5-1-1", 0, false, {min(2), maj(7), maj(0), maj(0)}},
+     {"6-4-1-5", 0, false, {min(9), maj(5), maj(0), maj(7)}}},
+    {{"1-6-3-7", 0, true, {min(0), maj(8), maj(3), maj(10)}},
+     {"1-4-5-1", 0, true, {min(0), min(5), min(7), min(0)}},
+     {"1-7-6-7", 0, true, {min(0), maj(10), maj(8), maj(10)}},
+     {"6-7-1-1", 0, true, {maj(8), maj(10), min(0), min(0)}}},
 };
+
+constexpr uint8_t kGenrePresetCount = 5;
+constexpr ProgressionPreset kGenres[][kGenrePresetCount] = {
+    { // Techno
+        {"DRIVE", 2, true, {fifth(0), fifth(0), fifth(3), fifth(5)}},
+        {"PRESSURE", 5, true, {min(0), fifth(1), min(0), fifth(10)}},
+        {"ACID", 9, true, {min(0), min(0), sus(7), maj(7)}},
+        {"DUB", 0, true, {min7(0), min7(5), min7(0), sus(7)}},
+        {"BEACON", 4, false, {fifth(0), sus(5), fifth(0), sus(7)}},
+    },
+    { // House
+        {"PIANO", 5, false, {maj(0), min7(9), min7(2), sus(7)}},
+        {"LIFT", 9, false, {maj(5), maj(7), min(9), maj(0)}},
+        {"DEEP", 2, true, {min7(0), min7(7), maj(8), maj(10)}},
+        {"JACK", 7, true, {min7(0), maj(5), min7(0), maj(10)}},
+        {"SUNROOM", 0, false, {maj(0), min7(4), maj(5), min7(2)}},
+    },
+    { // Lo-fi
+        {"DUST", 0, false, {maj(5), min7(4), min7(2), sus(7)}},
+        {"WORN", 10, false, {maj(0), min7(9), min7(4), min7(2)}},
+        {"AFTERNO", 5, false, {min7(2), maj(0), min7(9), maj(5)}},
+        {"RAIN", 4, true, {min7(0), min7(5), maj(8), sus(7)}},
+        {"LATE BUS", 9, true, {min7(0), maj(3), min7(5), maj(7)}},
+    },
+    { // Synthwave
+        {"NEON", 4, true, {min(0), maj(8), maj(3), sus(10)}},
+        {"OUTRUN", 9, true, {min(0), maj(3), maj(10), maj(8)}},
+        {"CHASE", 6, true, {fifth(0), fifth(10), fifth(8), maj(7)}},
+        {"SKYLINE", 2, false, {maj(0), min(4), min(9), sus(5)}},
+        {"LASER", 0, true, {min(0), maj(8), min(5), maj(7)}},
+    },
+    { // Ambient
+        {"HALO", 2, false, {sus(0), maj(0), min7(9), sus(5)}},
+        {"DRIFT", 9, true, {min7(0), sus(0), maj(8), min7(5)}},
+        {"TIDELINE", 7, false, {fifth(0), sus(2), maj(5), sus(0)}},
+        {"CLOUD", 4, true, {min7(0), maj(10), sus(8), sus(10)}},
+        {"FIRST LT", 5, false, {maj(0), min7(4), sus(5), sus(0)}},
+    },
+    { // Hip-hop
+        {"CORNER", 5, true, {min7(0), min7(0), maj(8), min7(5)}},
+        {"HEADNOD", 0, true, {min(0), maj(10), maj(8), maj(7)}},
+        {"SOUL CUT", 3, false, {maj(0), min7(2), min7(4), maj(5)}},
+        {"LOW END", 6, true, {fifth(0), fifth(8), min(0), fifth(7)}},
+        {"GOLD", 10, false, {min7(9), maj(5), min7(2), maj(0)}},
+    },
+};
+
+constexpr const char* kBankNames[] = {"CLASSIC", "TECHNO", "HOUSE", "LO-FI", "SYNTHWAVE", "AMBIENT", "HIP-HOP"};
+static_assert(sizeof(kGenres) / sizeof(kGenres[0]) + 1 == static_cast<uint8_t>(ProgressionBank::Count),
+              "Each genre needs a preset bank");
+static_assert(sizeof(kBankNames) / sizeof(kBankNames[0]) == static_cast<uint8_t>(ProgressionBank::Count),
+              "Each bank needs a name");
+
+bool isClassic(const Progression& progression) {
+    return progression.bank == ProgressionBank::Classic;
+}
+
+const ProgressionPreset* genrePresets(const Progression& progression) {
+    return kGenres[static_cast<uint8_t>(progression.bank) - 1];
+}
+
+const ProgressionPreset& selectedPreset(const Progression& progression) {
+    if (isClassic(progression)) return kClassic[progression.minor][progression.preset];
+    return genrePresets(progression)[progression.preset];
+}
+
+struct PresetChoices {
+    uint8_t indices[kGenrePresetCount];
+    uint8_t count = 0;
+};
+
+PresetChoices matchingPresets(const Progression& progression) {
+    PresetChoices choices{};
+    const auto* presets = genrePresets(progression);
+    for (uint8_t i = 0; i < kGenrePresetCount; ++i) {
+        if (progression.filter == ProgressionFilter::Any ||
+            presets[i].minor == (progression.filter == ProgressionFilter::Minor)) {
+            choices.indices[choices.count++] = i;
+        }
+    }
+    return choices;
+}
+
+void selectPreset(Progression& progression, uint8_t index) {
+    progression.preset = index;
+    if (!isClassic(progression) && !progression.keyEdited) progression.key = selectedPreset(progression).key;
+}
+
+int stepIndex(int index, int count, int8_t direction) {
+    return (index + count + (direction < 0 ? -1 : 1)) % count;
+}
 }  // namespace
 
+void stepProgressionKey(Progression& progression, int8_t direction) {
+    progression.key = stepIndex(progression.key, kRootCount, direction);
+    progression.keyEdited = true;
+}
+
+void stepProgressionScale(Progression& progression, int8_t direction) {
+    if (isClassic(progression)) {
+        progression.minor = !progression.minor;
+        progression.preset = 0;
+        return;
+    }
+    progression.filter = static_cast<ProgressionFilter>(
+        stepIndex(static_cast<int>(progression.filter), 3, direction));
+    progression.shuffled = false;
+    const auto choices = matchingPresets(progression);
+    for (uint8_t i = 0; i < choices.count; ++i) {
+        if (choices.indices[i] == progression.preset) return;
+    }
+    selectPreset(progression, choices.indices[0]);
+}
+
+void stepProgressionPreset(Progression& progression, int8_t direction, uint32_t (*random)()) {
+    if (isClassic(progression)) {
+        progression.preset = stepIndex(progression.preset, 4, direction);
+        return;
+    }
+
+    const auto choices = matchingPresets(progression);
+    uint8_t position = choices.count;  // Shuffle is the final entry.
+    if (!progression.shuffled) {
+        for (uint8_t i = 0; i < choices.count; ++i) {
+            if (choices.indices[i] == progression.preset) position = i;
+        }
+    }
+    position = stepIndex(position, choices.count + 1, direction);
+    progression.shuffled = position == choices.count;
+    if (!progression.shuffled) {
+        selectPreset(progression, choices.indices[position]);
+        return;
+    }
+
+    PresetChoices shuffle{};
+    for (uint8_t i = 0; i < choices.count; ++i) {
+        const uint8_t index = choices.indices[i];
+        if (index != progression.lastShuffle && index != progression.preset) shuffle.indices[shuffle.count++] = index;
+    }
+    if (shuffle.count == 0) {
+        for (uint8_t i = 0; i < choices.count; ++i) {
+            const uint8_t index = choices.indices[i];
+            if (index != progression.preset) shuffle.indices[shuffle.count++] = index;
+        }
+    }
+    if (shuffle.count != 0) selectPreset(progression, shuffle.indices[random() % shuffle.count]);
+    progression.lastShuffle = progression.preset;
+}
+
+void stepProgressionBank(Progression& progression, int8_t direction) {
+    progression.bank = static_cast<ProgressionBank>(
+        stepIndex(static_cast<int>(progression.bank), static_cast<int>(ProgressionBank::Count), direction));
+    progression.filter = ProgressionFilter::Any;
+    progression.shuffled = false;
+    progression.lastShuffle = 0xff;
+    selectPreset(progression, 0);
+}
+
+const char* progressionBankName(ProgressionBank bank) {
+    return kBankNames[static_cast<uint8_t>(bank)];
+}
+
+const char* progressionScaleName(const Progression& progression) {
+    const bool minor = selectedPreset(progression).minor;
+    if (isClassic(progression) || progression.filter != ProgressionFilter::Any) return minor ? "NAT MINOR" : "MAJOR";
+    return minor ? "AUTO MINOR" : "AUTO MAJOR";
+}
+
 const char* progressionName(const Progression& progression) {
-    return kProgressions[progression.minor][progression.preset % kProgressionCount].name;
+    return selectedPreset(progression).name;
 }
 
 ProgressionStep progressionStep(const Progression& progression, uint8_t bar) {
-    const auto& preset = kProgressions[progression.minor][progression.preset % kProgressionCount];
-    const uint8_t degree = preset.degrees[bar % kProgressionBars];
-    const auto& scale = kScales[static_cast<uint8_t>(progression.minor ? Scale::NaturalMinor : Scale::Major)];
-    // The presets only use degrees with stock major/minor chords.
-    const uint8_t third = (scale.semitones[(degree + 2) % 7] + 12 - scale.semitones[degree]) % 12;
-    return {static_cast<uint8_t>(48 + progression.key % kRootCount + scale.semitones[degree]),
-            static_cast<uint8_t>(third == 3)};
+    const auto& step = selectedPreset(progression).steps[bar % kProgressionBars];
+    return {static_cast<uint8_t>(48 + progression.key % kRootCount + step.root), step.chord};
 }
 
 void HarmonyPreview::consider(uint16_t tick, uint16_t position, uint16_t candidate) {
