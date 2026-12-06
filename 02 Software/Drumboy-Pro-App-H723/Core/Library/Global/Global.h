@@ -25,7 +25,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Shown by the application. The SD update header carries its separate numeric version.
-constexpr char kMelodicVersionText[]                = "MELODIC R3 / BASE V1.10";
+constexpr char kMelodicVersionText[]                = "MELODIC R7 / BASE V1.10";
 
 ////////////////////////////////////////////////////////////////////////////////
 /* DSP step 1: layer playback from SDRAM -------------------------------------*/

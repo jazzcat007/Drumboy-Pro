@@ -9,9 +9,9 @@ This branch adds a monophonic, pitch-aware Note mode to the V1.10 application wi
 3. Play the ten layer keys. They now address ten notes on the selected layer rather than ten different layers.
 4. Turn the four knobs above the screen, left to right:
    - Encoder 1: root, C through B.
-   - Encoder 2: 31 scale presets. The original seven come first, followed by 24 additional choices.
+   - Encoder 2: 31 fixed scale presets and Harmony. The original seven keep their positions.
    - Encoder 3: octave, C2 through C6.
-   - Encoder 4: ten-key page, -4 through +4.
+   - Encoder 4: ten-key page, -4 through +4. At C4 in Chromatic, page +1 starts at B-flat4. Lit pads show the pitches in range.
 5. Hold the lower-right `S` and tap the selected layer again to leave Note mode.
 
 The OXI One inspired our choice of 31 scale presets. The note layouts are implemented in the Drumboy firmware. [OXI One manual and support](https://oxiinstruments.com/support)
@@ -19,6 +19,37 @@ The OXI One inspired our choice of 31 scale presets. The note layouts are implem
 For names with multiple conventions, this build uses ascending melodic minor, whole–half diminished, Hungarian minor for Hungarian 1, Hungarian major for Hungarian 2, In for Japan 1, and Hirajoshi for Japan 2. Romanian and Ukrainian Dorian share the same intervals in this build. The SCALE knob changes the pad layout for new notes.
 
 Outside Note mode, pad triggering, layer selection, sequencer editing, and incoming MIDI retain their stock behavior.
+
+## Harmony
+
+1. Put a melody on a melodic synth layer in the current song bank. Select a different layer as the instrument you want to play, then enter Note mode.
+2. Turn **SCALE** counterclockwise one step from **CHROMATIC** to **HARMONY**. The first knob becomes **FOLLOW**. Turn it to choose another melodic synth layer. If Harmony needs to pick a source automatically, it prefers a layer with a written note in the active loop. Your chosen layer stays selected while eligible, even when its part is empty.
+3. Tap the pads while stopped to audition the source at the playhead. Before its first usable step, you hear that first step. The preview respects the source layer’s loop, shift, and swing. Audition plays without writing notes.
+4. Press **PLAY**. After the first source step plays, the pads follow it and keep that harmony through rests. A muted source can still lead. **OCTAVE** and **PAGE** control the register.
+
+FOLLOW shows the source and mapping. `L02 D SCL` means a major scale rooted on D. `L02 DMIN` means D-minor chord tones from a written arpeggio. `EMPTY` means there is no usable source step in the active loop. `WAIT` means the sequencer has a source part and is waiting for its first step. `NO SOURCE` means there is no other melodic synth layer.
+
+Harmony follows the active bank. Recording stores the pitches you actually play. Incoming MIDI keeps its absolute pitches.
+
+On a melodic synth follower, turn the first lower encoder to change **FOLLOW OUT** below **FOLLOW**.
+
+- **AS WRITTEN** plays the stored melody.
+- **NEAREST** moves the root of each scheduled attack to the nearest playable note in the guide. Ties go down.
+- **MATCH ONLY** replaces an attack with a rest when its stored root is outside the guide.
+
+A single guide note supplies its major scale. A guide arpeggio supplies its chord tones. For a follower arpeggio, the chosen policy applies to the root at onset. A configured follower waits for a usable guide after transport start or a bank change. Its policy stays active when you leave Note mode and resets on project load. The original pitches remain available by switching back to AS WRITTEN.
+
+## Progression presets
+
+1. Stop the sequencer and enter Note mode on a melodic synth layer with an empty pattern in the current bank.
+2. Press **ADD** (the solid dot) to open the progression picker. Turn the four top knobs to choose **KEY**, **SCALE**, **PROG**, and **ARP ORDER**. The numbers show scale degrees. Major and natural minor each have four presets.
+3. When the fourth field says **PRESS ADD**, press **ADD** again to write the four steps. Press **CLEAR** to leave the picker without writing.
+
+For example, C Major and `1-5-6-4` writes C, G, Am, and F. D Major with the same preset writes D, A, Bm, and G. Each chord is a three-note arpeggio in the selected order, placed at the start of one of the first four bars in the layer. Use Layer Song to edit the steps after applying. Existing song loop and shift settings still govern where you hear them.
+
+The picker requires four bars of space in the layer and an empty pattern. It shows **BANK USED** if that layer already has steps in the current bank, **STOP FIRST** if playback or recording is active or armed, and **CHECK LOOP** if any of the four attacks falls outside playback. To try several presets without replacing a part, use different empty layers or banks.
+
+For a silent Harmony guide, mute the generated layer and select it with **FOLLOW** from Note mode on another layer.
 
 ## Playback and recording
 
@@ -41,17 +72,24 @@ Requirements are CMake, Ninja, Python 3, a host C++ compiler, and a complete Arm
 ./scripts/build_firmware.sh
 ```
 
-The script builds the application, generates `build/package/Drumboy_Pro_Fw_01_14.bin`, checks its header, version, payload length, flash padding, CRC-32, vector table, and application payload, then runs the host tests.
+The script builds the application, generates `build/package/Drumboy_Pro_Fw_01_18.bin`, checks its header, version, payload length, flash padding, CRC-32, vector table, and application payload, then runs the host tests.
 
-Use `Drumboy_Pro_Fw_01_14.bin` on the SD card. The updater reads the numeric V1.14 package header. Once the application starts, the startup screen and GLOBAL → ABOUT show **MELODIC R3 / BASE V1.10**.
+Use `Drumboy_Pro_Fw_01_18.bin` on the SD card. The updater reads the numeric V1.18 package header. Once the application starts, the startup screen and GLOBAL → ABOUT show **MELODIC R7 / BASE V1.10**.
 
-**Melodic r3** (source tag `melodic-r3`) is the fork revision. **V1.10** is the Randomwaves application it is based on. The package version is a separate number for the updater. Keep the short filename because the factory bootloader's FAT reader rejects filenames of 32 characters. The earlier V1.14 test package has the same filename, so check About after installing to confirm that it shows Melodic r3.
+**Melodic r7** is the fork revision. **V1.10** is the Randomwaves application it is based on. The package version is a separate number for the updater. Keep the short filename because the factory bootloader's FAT reader rejects filenames of 32 characters.
 
 No build or test command flashes a device.
 
 ## Hardware test gate
 
-V1.14 passed local verification. The revised Note mode controls were confirmed on V1.12 hardware. The V1.14 hardware checks are pending, including MIDI input and output, overdubs across a loop boundary, and switching between Note mode and ordinary layer triggers.
+Use this order for the r7 hardware pass.
+
+1. Confirm **MELODIC R7 / BASE V1.10** in **GLOBAL → ABOUT**. Check ordinary drum pads and Layer Song editing.
+2. Test Note mode on a synth and a sample. Page until some pads are out of range. Check that lit pads match the notes you can play. Record slightly ahead of the grid in a one-step pattern and check the live hit and the next lap. Repeat in 3/4 with an offset loop start.
+3. Generate C major **1-5-6-4** on an empty four-bar synth layer. Try **DOWN** and verify that the chord order stays C, G, Am, F while the notes within each arp descend. Cancel another attempt with **CLEAR**.
+4. Mute the guide layer. On another melodic synth with programmed notes, select the guide under **FOLLOW** and try all three **FOLLOW OUT** policies. Test a guide on a higher-numbered layer, then a lower-numbered layer. Check an empty guide, a bank switch, and a stop/restart.
+5. Check MIDI with a monitor. Record incoming notes around grid and bank boundaries. With a long outgoing note held, switch the output channel, then disable note output during another hit. Check that each Note Off uses the original pitch and channel.
+6. Save a copy of a V1.10 project and reopen it under V1.10. Check the original drum part, sample tuning, written synth pitches, arpeggios, fills and loops. Record the hardware revision and package hash with your results.
 
 Before installing it:
 
@@ -64,6 +102,8 @@ Before installing it:
 Do not flash the repository's experimental V2.00 bootloader. Do not use SWD/ST-Link for this package.
 
 ## Rollback
+
+To return to Melodic r6, use the verified V1.17 package `Drumboy_Pro_Fw_01_17.bin` (SHA-256 `8e57aeded7d957afa067049701feb1777b87735ad2716951e8a23984b010ba14`) in step 3. Use the matching r6 SD assets.
 
 1. Power the unit off and remove the microSD card.
 2. Remove the melodic update package from the card root if the bootloader has not already moved it.

@@ -43,8 +43,8 @@ constexpr ScaleDef kScales[] = {
     {"NEAP MAJ", {0, 1, 3, 5, 7, 9, 11}, 7},
     {"UKR DORIAN", {0, 2, 3, 6, 7, 9, 10}, 7},
 };
-static_assert(sizeof(kScales) / sizeof(kScales[0]) == static_cast<uint8_t>(Scale::Count),
-              "Each scale must have semitone offsets");
+static_assert(sizeof(kScales) / sizeof(kScales[0]) == static_cast<uint8_t>(Scale::Harmony),
+              "Each fixed scale must have semitone offsets");
 
 constexpr bool validScales() {
     for (const auto& scale : kScales) {
@@ -78,17 +78,106 @@ Note fromMidi(int midi) {
     return out;
 }
 
+Note mapDegrees(const Config& config, uint8_t pad, uint8_t root, const ScaleDef& scale) {
+    const int degree = static_cast<int>(pad % kPadCount) + static_cast<int>(config.page) * kPadCount;
+    const int scaleOctave = floorDiv(degree, scale.size);
+    const int scaleIndex = degree - scaleOctave * scale.size;
+    const int base = (static_cast<int>(config.octave) + 1) * 12 + (root % kRootCount);
+    return fromMidi(base + scaleOctave * 12 + scale.semitones[scaleIndex]);
+}
+
 }  // namespace
 
 Note mapPad(const Config& config, uint8_t pad) {
-    const ScaleDef& def = kScales[static_cast<uint8_t>(config.scale) < static_cast<uint8_t>(Scale::Count)
-                                      ? static_cast<uint8_t>(config.scale)
-                                      : 0];
-    const int degree = static_cast<int>(pad % kPadCount) + static_cast<int>(config.page) * kPadCount;
-    const int scaleOctave = floorDiv(degree, def.size);
-    const int scaleIndex = degree - scaleOctave * def.size;
-    const int base = (static_cast<int>(config.octave) + 1) * 12 + (config.root % kRootCount);
-    return fromMidi(base + scaleOctave * 12 + def.semitones[scaleIndex]);
+    const auto index = static_cast<uint8_t>(config.scale);
+    return mapDegrees(config, pad, config.root, kScales[index < static_cast<uint8_t>(Scale::Harmony) ? index : 0]);
+}
+
+Note mapHarmonyPad(const Config& config, uint8_t pad, uint8_t root, const int8_t* chord) {
+    if (!chord) return mapDegrees(config, pad, root, kScales[static_cast<uint8_t>(Scale::Major)]);
+    ScaleDef tones{nullptr, {0}, 1};
+    for (uint8_t i = 1; i < 4 && chord[i] > 0 && chord[i] < 12; ++i)
+        tones.semitones[tones.size++] = chord[i];
+    return mapDegrees(config, pad, root, tones);
+}
+
+int8_t stepFollowLayer(int8_t current, uint16_t available, uint8_t layerCount, int8_t direction) {
+    if (!available || !layerCount || layerCount > 16) return -1;
+    const int step = direction < 0 ? -1 : 1;
+    int candidate = current >= 0 && current < layerCount ? current : (step < 0 ? 0 : layerCount - 1);
+    for (uint8_t i = 0; i < layerCount; ++i) {
+        candidate = (candidate + step + layerCount) % layerCount;
+        if (available & (1u << candidate)) return static_cast<int8_t>(candidate);
+    }
+    return -1;
+}
+
+int8_t resolveFollowLayer(int8_t current, uint16_t available, uint16_t populated, uint8_t layerCount) {
+    if (current >= 0 && current < 16 && current < layerCount && (available & (1u << current))) return current;
+    const int8_t preferred = stepFollowLayer(-1, available & populated, layerCount, 1);
+    return preferred >= 0 ? preferred : stepFollowLayer(-1, available, layerCount, 1);
+}
+
+namespace {
+struct ProgressionPreset {
+    const char* name;
+    uint8_t degrees[kProgressionBars];
+};
+
+constexpr ProgressionPreset kProgressions[2][kProgressionCount] = {
+    {{"1-5-6-4", {0, 4, 5, 3}}, {"1-4-5-1", {0, 3, 4, 0}},
+     {"2-5-1-1", {1, 4, 0, 0}}, {"6-4-1-5", {5, 3, 0, 4}}},
+    {{"1-6-3-7", {0, 5, 2, 6}}, {"1-4-5-1", {0, 3, 4, 0}},
+     {"1-7-6-7", {0, 6, 5, 6}}, {"6-7-1-1", {5, 6, 0, 0}}},
+};
+}  // namespace
+
+const char* progressionName(const Progression& progression) {
+    return kProgressions[progression.minor][progression.preset % kProgressionCount].name;
+}
+
+ProgressionStep progressionStep(const Progression& progression, uint8_t bar) {
+    const auto& preset = kProgressions[progression.minor][progression.preset % kProgressionCount];
+    const uint8_t degree = preset.degrees[bar % kProgressionBars];
+    const auto& scale = kScales[static_cast<uint8_t>(progression.minor ? Scale::NaturalMinor : Scale::Major)];
+    // The presets only use degrees with stock major/minor chords.
+    const uint8_t third = (scale.semitones[(degree + 2) % 7] + 12 - scale.semitones[degree]) % 12;
+    return {static_cast<uint8_t>(48 + progression.key % kRootCount + scale.semitones[degree]),
+            static_cast<uint8_t>(third == 3)};
+}
+
+void HarmonyPreview::consider(uint16_t tick, uint16_t position, uint16_t candidate) {
+    if (candidate && (step == 0 || tick <= position)) step = candidate;
+}
+
+int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy) {
+    if (policy == FollowPolicy::AsWritten) return note;
+    if (!guide || !((guide & 0x7f)) || note > 60) return -1;
+    const int root = ((guide & 0x7f) - 1) % 12;
+    uint16_t mask = 0;
+    if (chord) {
+        for (int i = 0; i < 4 && chord[i] >= 0; ++i)
+            mask |= 1u << ((root + chord[i]) % 12);
+    } else {
+        const auto& major = kScales[static_cast<uint8_t>(Scale::Major)];
+        for (uint8_t i = 0; i < major.size; ++i)
+            mask |= 1u << ((root + major.semitones[i]) % 12);
+    }
+    const auto matches = [mask](int value) {
+        return value >= 0 && value <= 60 && (mask & (1u << (value % 12)));
+    };
+    if (matches(note)) return note;
+    if (policy == FollowPolicy::MatchOnly) return -1;
+    for (int distance = 1; distance < 12; ++distance) {
+        if (matches(note - distance)) return note - distance;
+        if (matches(note + distance)) return note + distance;
+    }
+    return -1;
+}
+
+const char* harmonyChordLabel(uint8_t chord) {
+    constexpr const char* names[] = {" SCL", "MAJ", "MIN", "OCT", "5TH", "SUS4", "MIN7"};
+    return names[chord < sizeof(names) / sizeof(names[0]) ? chord : 0];
 }
 
 Note mapMidi(uint8_t midiNote) { return fromMidi(midiNote); }
@@ -102,6 +191,7 @@ RecordPosition quantizeRecord(uint16_t tick, uint16_t grid, uint16_t songEnd,
                               uint16_t loopStart, uint16_t loopEnd, bool playing) {
     const uint32_t snapped = grid ? ((uint32_t(tick) + grid / 2) / grid) * grid : tick;
     if (tick < loopEnd && snapped >= loopEnd) return {loopStart, playing};
+    if (tick >= loopStart && tick < loopEnd && snapped < loopStart) return {loopStart, false};
     return {snapped < songEnd ? static_cast<uint16_t>(snapped) : uint16_t(0), false};
 }
 
@@ -142,7 +232,8 @@ void stepPage(Config& config, int8_t direction) {
 
 const char* scaleName(Scale scale) {
     const uint8_t index = static_cast<uint8_t>(scale);
-    return kScales[index < static_cast<uint8_t>(Scale::Count) ? index : 0].name;
+    if (scale == Scale::Harmony) return "HARMONY";
+    return kScales[index < static_cast<uint8_t>(Scale::Harmony) ? index : 0].name;
 }
 
 const char* rootName(uint8_t root) { return kRoots[root % kRootCount]; }

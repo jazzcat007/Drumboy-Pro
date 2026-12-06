@@ -36,6 +36,7 @@ enum class Scale : uint8_t {
     NeapolitanMinor,
     NeapolitanMajor,
     UkrainianDorian,
+    Harmony,
     Count
 };
 
@@ -45,6 +46,7 @@ struct Config {
     Scale scale = Scale::Chromatic;
     int8_t octave = 4;      // scientific pitch notation; C4 = MIDI 60
     int8_t page = 0;        // ten keys per page
+    int8_t followLayer = -1;
 };
 
 struct Note {
@@ -64,6 +66,11 @@ RecordPosition quantizeRecord(uint16_t tick, uint16_t grid, uint16_t songEnd,
 struct MidiHit {
     uint8_t layer;
     uint8_t pitch;
+    RecordPosition position = {};
+    uint32_t bankEpoch = 0;
+    uint32_t sequenceTick = 0;
+    bool record = false;
+    uint8_t bank = 0;
 };
 
 // UART and main-loop callers serialize push/pop by masking interrupts in main.
@@ -88,6 +95,42 @@ constexpr int8_t kMinPage = -4;
 constexpr int8_t kMaxPage = 4;
 
 Note mapPad(const Config& config, uint8_t pad);
+Note mapHarmonyPad(const Config& config, uint8_t pad, uint8_t root, const int8_t* chord);
+int8_t stepFollowLayer(int8_t current, uint16_t available, uint8_t layerCount, int8_t direction);
+int8_t resolveFollowLayer(int8_t current, uint16_t available, uint16_t populated, uint8_t layerCount);
+
+constexpr uint8_t kProgressionBars = 4;
+constexpr uint8_t kProgressionCount = 4;
+struct Progression {
+    uint8_t key = 0;
+    bool minor = false;
+    uint8_t preset = 0;
+    uint8_t arp = 1;
+};
+enum class FollowPolicy : uint8_t { AsWritten, Nearest, MatchOnly };
+
+struct FollowRoute {
+    int8_t source = -1;
+    FollowPolicy policy = FollowPolicy::AsWritten;
+};
+
+// Returns a synth note index or -1 for a rest.
+int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy);
+
+struct ProgressionStep {
+    uint8_t midi;
+    uint8_t chord;  // Stock chord index: 0 = major, 1 = minor.
+};
+const char* progressionName(const Progression& progression);
+ProgressionStep progressionStep(const Progression& progression, uint8_t bar);
+
+struct HarmonyPreview {
+    // Candidates arrive in ascending swung time. Keep the first future step as a fallback.
+    void consider(uint16_t tick, uint16_t position, uint16_t step);
+    uint16_t step = 0;
+};
+
+const char* harmonyChordLabel(uint8_t chord);
 Note mapMidi(uint8_t midiNote);
 bool inPlayableRange(const Note& note, bool melodicSynth);
 void stepRoot(Config& config, int8_t direction);

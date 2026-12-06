@@ -13,12 +13,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Verify a Drumboy Pro SD-card firmware package")
     parser.add_argument("package", type=Path)
     parser.add_argument("--application", type=Path)
+    parser.add_argument("--version", help="Expected numeric version, e.g. 1.18")
     args = parser.parse_args()
 
     package = args.package.read_bytes()
     if len(package) < 44 or package[:24] != HEADER:
         raise SystemExit("invalid Drumboy Pro package header")
     major, minor, payload_size, expected_crc = struct.unpack_from("<HHII", package, 24)
+    version = f"{major}.{minor:02d}"
+    if major >= 10 or minor >= 100:
+        raise SystemExit(f"invalid firmware version {version}")
+    if args.version and version != args.version:
+        raise SystemExit(f"expected V{args.version}, found V{version}")
+    if args.version:
+        expected_name = f"Drumboy_Pro_Fw_{major:02d}_{minor:02d}.bin"
+        if args.package.name != expected_name:
+            raise SystemExit(f"expected package filename {expected_name}")
     payload = package[36:]
     if payload_size != len(payload):
         raise SystemExit(f"payload size mismatch: header {payload_size}, file {len(payload)}")

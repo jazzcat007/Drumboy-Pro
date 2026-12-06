@@ -210,7 +210,7 @@ class InstMenu : public PageMenu {
 
 enum SongParamId : uint8_t {
     SG_VALUE = 0, SG_TYPE, SG_A, SG_B, SG_C, SG_D, SG_COUNT,
-    SG_ROOT = SG_COUNT, SG_SCALE, SG_OCTAVE, SG_PAGE
+    SG_ROOT = SG_COUNT, SG_SCALE, SG_OCTAVE, SG_PAGE, SG_PROG_KEY, SG_PROG_SCALE, SG_PROG_PRESET, SG_PROG_ACTION, SG_FOLLOW_POLICY
 };
 
 class SongMenu : public PageMenu {
@@ -228,6 +228,8 @@ class SongMenu : public PageMenu {
 
    private:
     ui::Page notePage_;
+    ui::Page harmonyPage_;
+    ui::Page progressionPage_;
     mutable ui::ParamDef def_;
     uint8_t layer() const;
     bool melodic() const;
