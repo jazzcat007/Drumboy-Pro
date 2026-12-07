@@ -1,6 +1,6 @@
 # Drumboy Pro
 
-**Melodic r13** saves Harmony routes with projects and keeps sequenced followers playing when their guide is unavailable. This fork is based on Randomwaves V1.10. Download the [Melodic r13 release](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r13) or see the [player guide](Docs/MELODIC_PERFORMANCE.md) for Note mode, Harmony, progression presets, and rollback.
+**Melodic** saves Harmony routes with projects and keeps sequenced followers playing when their guide is unavailable. This fork is based on Randomwaves V1.10. Download the [Melodic r13 release](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r13) or see the [player guide](Docs/MELODIC_PERFORMANCE.md) for Note mode, Harmony, progression presets, and rollback.
 
 📖 **[Developer Wiki](https://www.randomwaves.io/drumboy-pro/drumboy-pro-wiki.html)** — full hardware specs, schematics walkthrough, firmware architecture, DSP internals, and memory map.
 
