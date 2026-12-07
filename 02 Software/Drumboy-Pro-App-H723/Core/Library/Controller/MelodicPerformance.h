@@ -125,6 +125,11 @@ struct FollowRoute {
     HarmonyTones tones = HarmonyTones::Chord;
 };
 
+// Optional route data in the unused tail of a V1.10 project's layer extension.
+constexpr unsigned kStoredFollowRouteSize = 6;
+void encodeFollowRoute(uint8_t* bytes, const FollowRoute& route);
+FollowRoute decodeFollowRoute(const uint8_t* bytes, uint8_t layer, uint8_t layerCount);
+
 // Returns a synth note index or -1 for a rest.
 int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy,
                HarmonyTones tones = HarmonyTones::Chord);
@@ -143,7 +148,8 @@ const char* progressionName(const Progression& progression);
 ProgressionStep progressionStep(const Progression& progression, uint8_t bar);
 
 struct HarmonyPreview {
-    // Candidates arrive in ascending swung time. Keep the first future step as a fallback.
+    // Candidates arrive in ascending swung time. Only stopped audition may use a future step.
+    bool allowFuture = true;
     void consider(uint16_t tick, uint16_t position, uint16_t step);
     uint16_t step = 0;
 };

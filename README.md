@@ -1,6 +1,6 @@
 # Drumboy Pro
 
-**Melodic r12** adds Harmony tone choices and directional snapping, and puts BANK beside PROG in the arp progression picker. Get the verified V1.23 SD update for this Randomwaves V1.10 fork from the [Melodic r12 release](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r12). The [player guide](Docs/MELODIC_PERFORMANCE.md) covers controls, testing, and rollback.
+**Melodic r13** saves Harmony routes with projects and keeps sequenced followers playing when their guide is unavailable. This fork is based on Randomwaves V1.10. Download the [Melodic r13 release](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r13) or see the [player guide](Docs/MELODIC_PERFORMANCE.md) for Note mode, Harmony, progression presets, and rollback.
 
 📖 **[Developer Wiki](https://www.randomwaves.io/drumboy-pro/drumboy-pro-wiki.html)** — full hardware specs, schematics walkthrough, firmware architecture, DSP internals, and memory map.
 
@@ -52,15 +52,15 @@ The MCU sits at the center of six subsystems: an NT35510 display driven over a 1
 
 02 Software/
   Drumboy-Pro-Boot-H723/   Bootloader V2.00 — STM32CubeIDE project
-  Drumboy-Pro-App-H723/    Application firmware V1.10 — STM32CubeIDE project (common/: code shared with the
+  Drumboy-Pro-App-H723/    Melodic application based on V1.10 — STM32CubeIDE project (common/: code shared with the
                            other Randomwaves instruments: LCD, panel graphs, menu tabs)
-  Firmware/                 Firmware V1.10: update file, application binary, update file builder
+  Firmware/                 Stock V1.10 update and application binaries, plus the fork update-file builder
   Sd Card/                  Reference SD card contents (samples, presets, first 5 projects and drumkits, system images)
 ```
 
 ### Related repositories
 
-Firmware is split into two independently-built projects that share one flash device — a bad application build can never brick the update path:
+The application and bootloader are separate projects that occupy different regions of the same flash device.
 
 | Project | Responsibility |
 |---|---|
@@ -77,13 +77,20 @@ A full BOM is generated from KiCad at `production/bom.csv`. See the [wiki](https
 
 ## Firmware
 
-Current version: **firmware V1.10** for the **Ver 09** board (hardware files in this repository). Built with
-**STM32CubeIDE**, written in C/C++ against the STM32 HAL.
+The Melodic fork builds the application from the Randomwaves V1.10 base. It uses the standard SD card updater. The hardware files in this repository are for the **Ver 09** board.
 
 - Bootloader owns flash sector 0 (`0x08000000`–`0x0801FFFF`; V2.00 keeps a version record in its last 32 bytes)
 - Application owns sectors 1–7 (`0x08020000`–`0x080FFFFF`), with the vector table relocated at startup
 
-### Updating to V1.10 from the SD card
+### Installing Melodic r13
+
+1. Back up the SD card. Keep the V1.10 `System/Image` folder on the card. If you are upgrading from before V1.10, use the V1.10 images described below.
+2. Download `Drumboy_Pro_Fw_01_24.bin` and `SHA256SUMS.txt` from the release. Verify the firmware checksum and copy only that firmware package to the SD card root.
+3. With the device powered off, insert the card and switch the device on. After the update, **GLOBAL → ABOUT** shows **R13 BASE 1.10 V1.24**.
+
+Stock V1.10 can open projects saved by Melodic r13 and play their written pitches. Saving again in stock V1.10 clears the stored Harmony routes. See the [player guide](Docs/MELODIC_PERFORMANCE.md) for build, verification and rollback steps. [Melodic r13 release](https://github.com/jazzcat007/Drumboy-Pro/releases/tag/melodic-r13)
+
+### Installing or restoring stock V1.10
 
 1. Copy `02 Software/Firmware/Drumboy_Pro_Fw_01_10.bin` to the root of the SD card.
 2. Replace the card's `System/Image` folder with `02 Software/Sd Card/System/Image`: V1.10 reads the screen images
@@ -94,8 +101,7 @@ Current version: **firmware V1.10** for the **Ver 09** board (hardware files in 
    to the V1.10 file format ("[ n FILES CONVERTED ]"); a copy of each old file is kept in `System/Backup/File` and
    `System/Backup/Drumkit`. V1.10 files cannot be used with earlier firmware (to go back, restore the backups).
 
-The update file works with the bootloader shipped on the devices. `Drumboy-Pro-Firmware-Builder.cpp` makes the update
-file from `Drumboy-Pro-App-H723.bin` (header, version, size, CRC-32; payload padded to 32-byte flash words).
+The stock V1.10 package is already included in the repository. To build and verify a Melodic package from source, run `./scripts/build_firmware.sh`. The script uses the firmware builder to generate the SD update from the application binary.
 
 ### Bootloader V2.00
 

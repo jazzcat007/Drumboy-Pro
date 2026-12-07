@@ -17,14 +17,19 @@ cmake --fresh -S "$app" -B "$build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build "$build"
 
-mkdir -p "$repo/build/package"
-cp "$build/Drumboy-Pro-App-H723.bin" "$repo/build/package/Drumboy-Pro-App-H723.bin"
-c++ -std=c++17 -O2 "$repo/02 Software/Firmware/Drumboy-Pro-Firmware-Builder.cpp" \
-  -o "$repo/build/package/firmware-builder"
-(cd "$repo/build/package" && ./firmware-builder)
+builder="$build/firmware-builder"
+c++ -std=c++17 -O2 "$repo/02 Software/Firmware/Drumboy-Pro-Firmware-Builder.cpp" -o "$builder"
+package_info=$("$builder" --package-info)
+read -r revision filename version <<EOF
+$package_info
+EOF
+package="$repo/build/package/$revision"
+mkdir -p "$package"
+cp "$build/Drumboy-Pro-App-H723.bin" "$package/Drumboy-Pro-App-H723.bin"
+(cd "$package" && "$builder")
 python3 "$repo/scripts/verify_firmware.py" \
-  "$repo/build/package/Drumboy_Pro_Fw_01_23.bin" --version 1.23 \
-  --application "$repo/build/package/Drumboy-Pro-App-H723.bin"
+  "$package/$filename" --version "$version" \
+  --application "$package/Drumboy-Pro-App-H723.bin"
 
 cmake -S "$repo/tests" -B "$repo/build/host-tests" -G Ninja
 cmake --build "$repo/build/host-tests"

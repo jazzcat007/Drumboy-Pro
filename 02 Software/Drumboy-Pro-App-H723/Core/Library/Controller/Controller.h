@@ -157,6 +157,7 @@ class Controller {
     MonitoredBeat monitoredBeats[kLayerLibrarySize][4] = {};
     uint32_t simpleBeatNextTick[kLayerLibrarySize] = {};
     uint16_t simpleBeatPosition[kLayerLibrarySize] = {};
+    volatile bool harmonySeedPending = false;
     volatile uint16_t harmonyStep[kLayerLibrarySize] = {};              // One sequenced root/chord snapshot per layer
 
     bool bankShiftFlag;                                                 // Indicates bank switch is pending
@@ -1104,7 +1105,9 @@ class Controller {
     void harmonyResolveSource();
     uint16_t harmonySources();
     bool harmonySourceEligible(int source);
-    uint16_t harmonyPreviewStep(uint8_t source, uint16_t position);
+    uint16_t harmonyPreviewStep(uint8_t source, uint16_t position, bool allowFuture = true);
+    void harmonyResetRoutes();
+    void harmonySeedSteps();
     uint16_t harmonySourceStep(bool playing);
     void harmonyClearSteps();
     void melodic_triggerPad(uint8_t pad_);

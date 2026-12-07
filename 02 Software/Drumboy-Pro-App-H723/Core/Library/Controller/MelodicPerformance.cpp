@@ -212,6 +212,20 @@ static_assert(sizeof(kGenres) / sizeof(kGenres[0]) + 1 == static_cast<uint8_t>(P
 static_assert(sizeof(kBankNames) / sizeof(kBankNames[0]) == static_cast<uint8_t>(ProgressionBank::Count),
               "Each bank needs a name");
 
+constexpr bool validGenreFilters() {
+    for (const auto& bank : kGenres) {
+        bool major = false;
+        bool minor = false;
+        for (const auto& preset : bank) {
+            major |= !preset.minor;
+            minor |= preset.minor;
+        }
+        if (!major || !minor) return false;
+    }
+    return true;
+}
+static_assert(validGenreFilters(), "Each genre needs both major and minor presets");
+
 bool isClassic(const Progression& progression) {
     return progression.bank == ProgressionBank::Classic;
 }
@@ -337,12 +351,32 @@ ProgressionStep progressionStep(const Progression& progression, uint8_t bar) {
 }
 
 void HarmonyPreview::consider(uint16_t tick, uint16_t position, uint16_t candidate) {
-    if (candidate && (step == 0 || tick <= position)) step = candidate;
+    if (candidate && (tick <= position || (allowFuture && step == 0))) step = candidate;
+}
+
+void encodeFollowRoute(uint8_t* bytes, const FollowRoute& route) {
+    if (route.source < 0 && route.policy == FollowPolicy::AsWritten && route.tones == HarmonyTones::Chord) return;
+    bytes[0] = 'M';
+    bytes[1] = 'H';
+    bytes[2] = 1;
+    bytes[3] = route.source + 1;  // 0 = no source
+    bytes[4] = static_cast<uint8_t>(route.policy);
+    bytes[5] = static_cast<uint8_t>(route.tones);
+}
+
+FollowRoute decodeFollowRoute(const uint8_t* bytes, uint8_t layer, uint8_t layerCount) {
+    if (bytes[0] != 'M' || bytes[1] != 'H' || bytes[2] != 1 ||
+        bytes[3] > layerCount || bytes[3] == layer + 1 ||
+        bytes[4] >= static_cast<uint8_t>(FollowPolicy::Count) ||
+        bytes[5] >= static_cast<uint8_t>(HarmonyTones::Count)) return {};
+    return {static_cast<int8_t>(bytes[3] - 1), static_cast<FollowPolicy>(bytes[4]),
+            static_cast<HarmonyTones>(bytes[5])};
 }
 
 int followNote(uint8_t note, uint16_t guide, const int8_t* chord, FollowPolicy policy, HarmonyTones toneSet) {
     if (policy == FollowPolicy::AsWritten) return note;
-    if (!guide || !((guide & 0x7f)) || note > 60) return -1;
+    if (note > 60) return -1;
+    if (!(guide & 0x7f)) return note;
     const int root = ((guide & 0x7f) - 1) % 12;
     uint16_t mask = 0;
     const auto* intervals = harmonyIntervals(chord, toneSet);

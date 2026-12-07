@@ -4937,11 +4937,22 @@ static void file_synthIndex(uint16_t i_, uint8_t version_, uint8_t& layer_, uint
     layer_ = (uint8_t)(fileExtSynthFirst(version_) + b / (beatsPerBank * kBankLibrarySize));
 }
 
+// V1.10 leaves bytes 72-79 of each layer extension zero and ignores them on read.
+constexpr uint8_t kFollowRouteOffset = 72;
+static_assert(kFollowRouteOffset + melodic::kStoredFollowRouteSize <= kFileExtLayerSize,
+              "Harmony routes must fit the existing project extension");
+
 bool Controller::file_writeExt(bool project_) {
     /// @brief Writes the extension block at the current position of sd.file (before "EOF").
     uint8_t buf[960];
     UINT bw;
     file_buildExtMain(buf, false);
+    if (project_) {
+        for (uint8_t layer = 0; layer < kLayerLibrarySize; ++layer) {
+            auto* bytes = buf + kFileExtGlobalSize + layer * kFileExtLayerSize + kFollowRouteOffset;
+            melodic::encodeFollowRoute(bytes, harmonyRoutes[layer]);
+        }
+    }
     bool ok = (f_write(&sd.file, buf, kFileExtMainSize, &bw) == FR_OK) && (bw == kFileExtMainSize);
     if (ok) {
         file_buildExtLfo(buf, false);
@@ -5082,6 +5093,13 @@ bool Controller::file_loadExt(const char* fileName_, uint32_t offset_, uint8_t v
     if (ok) ok = (f_lseek(&sd.file, offset_) == FR_OK) && (f_read(&sd.file, buf, kFileExtMainSize, &br) == FR_OK) && (br == kFileExtMainSize) &&
                  (buf[0] == 'E') && (buf[1] == 'X') && (buf[2] == 'T') && (buf[3] >= 2) && (buf[3] <= kFileFormatVersion);
     const bool mainOk = (version_ < 2) || ok;
+    melodic::FollowRoute routes[kLayerLibrarySize];
+    if (ok && project_) {
+        for (uint8_t layer = 0; layer < kLayerLibrarySize; ++layer) {
+            const auto* bytes = buf + kFileExtGlobalSize + layer * kFileExtLayerSize + kFollowRouteOffset;
+            routes[layer] = melodic::decodeFollowRoute(bytes, layer, kLayerLibrarySize);
+        }
+    }
     if (!ok) file_buildExtMain(buf, true);
     file_applyExtMain(buf, project_, version_);
     // LFO block: a short or damaged one keeps what the main block gave
@@ -5134,6 +5152,12 @@ bool Controller::file_loadExt(const char* fileName_, uint32_t offset_, uint8_t v
                 bank.beatLibrary[k].tune = ((t >= -kBeatTuneMax) && (t <= kBeatTuneMax)) ? t : 0;
             }
         }
+    }
+    if (project_ && mainOk && tailOk) {
+        const uint32_t primask = __get_PRIMASK();
+        __disable_irq();
+        for (uint8_t layer = 0; layer < kLayerLibrarySize; ++layer) harmonyRoutes[layer] = routes[layer];
+        __set_PRIMASK(primask);
     }
     if (opened) f_close(&sd.file);  // also after a failed read (an open FIL kept its FatFs lock)
     // synth lanes after the per-beat data: melodic lanes draw NOTE / GATE of every beat
@@ -10484,8 +10508,8 @@ void Controller::lcd_drawAbout() {
 
     // 4. VALUES
     char v[kAboutRows * 2][24];
-    static_assert(sizeof(kMelodicVersionText) <= sizeof(v[0]), "Application version must fit the About field");
-    memcpy(v[0], kMelodicVersionText, sizeof(kMelodicVersionText));
+    static_assert(sizeof(kMelodicAboutText) <= sizeof(v[0]), "Application version must fit the About field");
+    memcpy(v[0], kMelodicAboutText, sizeof(kMelodicAboutText));
     snprintf(v[1], sizeof(v[1]), "V%u.00", (unsigned)(kHwVersionBase + hwVersionId));  // measured at boot (hw_readVersion): V1.00 / V2.00 ...
     strcpy(v[2], "STM32H723 550MHZ");   // the rated clock (the PLL runs it at 544 MHz)
     strcpy(v[3], kHwRamPart[(hwVersionId == 0) ? 0 : 1]);  // SDR SDRAM has no ID to read: the part by hardware version
@@ -12638,8 +12662,7 @@ void Controller::resetProjectState() {
     // Reset song transport and playback runtime state.
     reset();
 
-    for (auto& route : harmonyRoutes) route = {};
-    melodicPerformance.followLayer = -1;
+    harmonyResetRoutes();
     melodic_clearMidiHits();
     ++melodicBankEpoch;
 
@@ -12707,8 +12730,7 @@ void Controller::file_loadAction() {
 
     // 3. SD LOAD EXECUTION & RESULT MAPPING
     // Execute SD load and map result code to alert outcome.
-    for (auto& route : harmonyRoutes) route = {};
-    melodicPerformance.followLayer = -1;
+    harmonyResetRoutes();
     melodic_clearMidiHits();
     ++melodicBankEpoch;
     switch (sd_loadFile(fileMenuCounter)) {
@@ -17082,9 +17104,8 @@ void Controller::harmonyResolveSource() {
     if (!melodicPerformance.active || melodicPerformance.scale != melodic::Scale::Harmony) return;
     if (selectedLayerNum < 0) return;
     auto& route = harmonyRoutes[selectedLayerNum];
-    const bool rememberSource = route.policy != melodic::FollowPolicy::AsWritten ||
-                                route.tones != melodic::HarmonyTones::Chord;
-    if (rememberSource && harmonySourceEligible(route.source)) {
+    const bool rememberSource = layerSong_isMelodic(selectedLayerNum);
+    if (rememberSource && route.source >= 0) {
         melodicPerformance.followLayer = route.source;
         return;
     }
@@ -17121,15 +17142,15 @@ static uint16_t harmonyBeat(const Beat& beat) {
     return (uint16_t)(beat.getNote() + 1) | ((uint16_t)chord << 7);
 }
 
-uint16_t Controller::harmonyPreviewStep(uint8_t source, uint16_t position) {
+uint16_t Controller::harmonyPreviewStep(uint8_t source, uint16_t position, bool allowFuture) {
     const Bank& bank = layerLibrary[source].bankLibrary[activeSongBank];
     const uint16_t start = layerLooped(source) ? 0 : loopStartInterval;
     const uint16_t end = layerLooped(source) ? layerLoopTicks(source) : loopEndInterval;
-    melodic::HarmonyPreview preview;
+    melodic::HarmonyPreview preview{allowFuture};
     for (int16_t i = 0; i <= bank.lastActiveBeatNum; ++i) {
         const Beat& beat = bank.beatLibrary[i];
         const uint16_t tick = swingInterval(source, beat.getStartInterval());
-        if (tick >= end || (tick > position && preview.step)) break;
+        if (tick >= end || (tick > position && (!allowFuture || preview.step))) break;
         if (tick >= start) preview.consider(tick, position, harmonyBeat(beat));
     }
     return preview.step;
@@ -17140,6 +17161,24 @@ uint16_t Controller::harmonySourceStep(bool playing) {
     if (!harmonySourceEligible(source)) return 0;
     if (!playing) return harmonyPreviewStep(source, layerDataPos(source, playInterval));
     return metronome.precountState ? 0 : harmonyStep[source];
+}
+
+void Controller::harmonyResetRoutes() {
+    const uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+    for (auto& route : harmonyRoutes) route = {};
+    melodicPerformance.followLayer = -1;
+    __set_PRIMASK(primask);
+}
+
+void Controller::harmonySeedSteps() {
+    // Restore the latest guide strictly before this position. The normal tick
+    // resolves attacks at this position, including coincident swung beats.
+    for (uint8_t layer = 0; layer < kLayerLibrarySize; ++layer) {
+        if (!layerSong_isMelodic(layer)) continue;
+        const uint16_t position = layerDataPos(layer, playInterval);
+        if (position > 0) harmonyStep[layer] = harmonyPreviewStep(layer, position - 1, false);
+    }
 }
 
 void Controller::harmonyClearSteps() {
@@ -20849,6 +20888,7 @@ void Controller::transport_startClocks(bool songStarts_) {
     const uint32_t primask = __get_PRIMASK();
     __disable_irq();
     harmonyClearSteps();
+    harmonySeedPending = true;
     melodic_clearMonitored();
     stopFlag = false;
     resetFlag = false;
@@ -21338,6 +21378,10 @@ void Controller::interruptPlayTick() {
                 return t < pos_ && pos_ - t == 1 &&
                     (simpleBeatNextTick[layer_] != melodicSequenceTick || simpleBeatPosition[layer_] != stored_);
             };
+            if (harmonySeedPending) {
+                harmonySeedPending = false;
+                harmonySeedSteps();
+            }
             // Resolve all due guide notes first so followers see the same harmony
             // regardless of the source layer's position in the playback loop.
             for (uint8_t i = 0; i < kLayerLibrarySize; ++i) {
@@ -21507,6 +21551,7 @@ void Controller::interruptPlayTick() {
                     melodic_clearMonitored();
                     ++melodicBankEpoch;
                     activeSongBank = targetSongBank;
+                    harmonySeedPending = true;
                     bankActionFlag = true;
                 }
 
@@ -24336,7 +24381,7 @@ uint8_t SongMenu::format(uint8_t id, int16_t value, char text[11]) const {
             if (config.scale != melodic::Scale::Harmony) {
                 snprintf(text, 11, "%10s", melodic::rootName(config.root));
             } else if (!c_.harmonySourceEligible(config.followLayer)) {
-                snprintf(text, 11, "%10s", "NO SOURCE");
+                snprintf(text, 11, "%10s", "NO GUIDE");
             } else {
                 const bool playing = c_.playActive;
                 const uint16_t step = c_.harmonySourceStep(playing);
@@ -24347,7 +24392,11 @@ uint8_t SongMenu::format(uint8_t id, int16_t value, char text[11]) const {
                              melodic::harmonyChordLabel(step >> 7));
                 } else {
                     const bool hasNotes = playing && c_.harmonySourceStep(false);
-                    snprintf(status, sizeof(status), "%s", hasNotes ? "WAIT" : "EMPTY");
+                    if (!hasNotes) {
+                        snprintf(text, 11, "%10s", "NO GUIDE");
+                        return 10;
+                    }
+                    snprintf(status, sizeof(status), "%s", "WAIT");
                 }
                 snprintf(text, 11, "L%02u %6s", layer, status);
             }

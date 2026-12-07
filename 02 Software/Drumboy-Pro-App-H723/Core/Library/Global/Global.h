@@ -12,6 +12,7 @@
 #include "ui/Layout.h"
 #include "MCP23017.h"
 #include "Metronome.h"
+#include "MelodicVersion.h"
 #include "fatfs.h"
 #include "main.h"
 #include "sdmmc.h"
@@ -25,7 +26,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 // Shown by the application. The SD update header carries its separate numeric version.
-constexpr char kMelodicVersionText[]                = "MELODIC R12 BASE V1.10";
+constexpr char kMelodicVersionText[]                = "MELODIC " DRUMBOY_MELODIC_REVISION " BASE V" DRUMBOY_MELODIC_BASE;
+constexpr char kMelodicAboutText[]                  = DRUMBOY_MELODIC_REVISION " BASE " DRUMBOY_MELODIC_BASE " V" DRUMBOY_PACKAGE_VERSION;
 
 ////////////////////////////////////////////////////////////////////////////////
 /* DSP step 1: layer playback from SDRAM -------------------------------------*/

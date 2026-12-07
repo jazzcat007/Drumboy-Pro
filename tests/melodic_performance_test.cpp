@@ -104,7 +104,54 @@ static void testHarmony() {
     assert(melodic::stepFollowLayer(1, 0, 10, 1) == -1);
 }
 
+static void testHarmonyRouteStorage() {
+    using namespace melodic;
+    uint8_t bytes[kStoredFollowRouteSize]{};
+    auto route = decodeFollowRoute(bytes, 0, 10);
+    assert(route.source == -1);
+    assert(route.policy == FollowPolicy::AsWritten);
+    assert(route.tones == HarmonyTones::Chord);
+
+    for (int source = -1; source < 10; ++source) {
+        if (source == 0) continue;  // no self-routing
+        for (int policy = 0; policy < static_cast<int>(FollowPolicy::Count); ++policy) {
+            for (int tones = 0; tones < static_cast<int>(HarmonyTones::Count); ++tones) {
+                uint8_t stored[kStoredFollowRouteSize]{};
+                const FollowRoute original{static_cast<int8_t>(source), static_cast<FollowPolicy>(policy),
+                                           static_cast<HarmonyTones>(tones)};
+                encodeFollowRoute(stored, original);
+                route = decodeFollowRoute(stored, 0, 10);
+                assert(route.source == original.source);
+                assert(route.policy == original.policy);
+                assert(route.tones == original.tones);
+            }
+        }
+    }
+
+    encodeFollowRoute(bytes, {0, FollowPolicy::SnapDown, HarmonyTones::Root});
+    assert(decodeFollowRoute(bytes, 0, 10).source == -1);
+    assert(decodeFollowRoute(bytes, 1, 10).source == 0);
+    bytes[2] = 2;
+    assert(decodeFollowRoute(bytes, 1, 10).policy == FollowPolicy::AsWritten);
+    bytes[2] = 1;
+    bytes[3] = 11;
+    assert(decodeFollowRoute(bytes, 1, 10).source == -1);
+    bytes[3] = 1;
+    bytes[4] = 255;
+    assert(decodeFollowRoute(bytes, 1, 10).policy == FollowPolicy::AsWritten);
+    bytes[4] = 0;
+    bytes[5] = 255;
+    assert(decodeFollowRoute(bytes, 1, 10).tones == HarmonyTones::Chord);
+}
+
 static void testHarmonyPreview() {
+    melodic::HarmonyPreview playback{false};
+    playback.consider(10, 9, 1);
+    assert(playback.step == 0);
+    playback.consider(10, 15, 1);
+    playback.consider(20, 15, 129);
+    assert(playback.step == 1);
+
     const uint16_t positions[] = {0, 10, 19, 20, 90};
     for (uint16_t position : positions) {
         melodic::HarmonyPreview preview;
@@ -287,7 +334,7 @@ static void testFollowPlayback() {
     constexpr uint16_t cMajor = 1 | (1 << 7);
     constexpr uint16_t fMajor = 6 | (1 << 7);
     assert(followNote(29, 0, nullptr, FollowPolicy::AsWritten) == 29);
-    assert(followNote(29, 0, nullptr, FollowPolicy::Nearest) == -1);
+    assert(followNote(29, 0, nullptr, FollowPolicy::Nearest) == 29);
     assert(followNote(29, cMajor, major, FollowPolicy::Nearest) == 28);
     assert(followNote(29, cMajor, major, FollowPolicy::MatchOnly) == -1);
     assert(followNote(31, cMajor, major, FollowPolicy::MatchOnly) == 31);
@@ -322,8 +369,8 @@ static void testHarmonyToneSetsAndDirection() {
     assert(followNote(29, cMajor, major, up, rootOnly) == 36);
     assert(followNote(0, fRoot, nullptr, down, rootOnly) == -1);
     assert(followNote(60, dRoot, nullptr, up, rootOnly) == -1);
-    assert(followNote(29, 0, nullptr, up, fifths) == -1);
-    assert(followNote(29, 0, nullptr, down, rootOnly) == -1);
+    assert(followNote(29, 0, nullptr, up, fifths) == 29);
+    assert(followNote(29, 0, nullptr, down, rootOnly) == 29);
     assert(followNote(61, cMajor, major, up) == -1);
     assert(followNote(29, cMajor, major, FollowPolicy::AsWritten, rootOnly) == 29);
 
@@ -383,6 +430,7 @@ static void testMidiBurst() {
 int main() {
     testScalePresets();
     testHarmony();
+    testHarmonyRouteStorage();
     testHarmonyPreview();
     testProgressions();
     testGenreProgressions();
